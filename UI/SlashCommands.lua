@@ -82,20 +82,69 @@ local function TrimInput(text)
     return text:match("^%s*(.-)%s*$") or ""
 end
 
-local function OpenDashboard(tab)
-    if not GB.UI or not GB.UI.Dashboard then
+local function GetUIMode()
+    local ui = GB.API:GetModuleConfig().ui
+    return ui.dashboardMode or "lite"
+end
+
+local function OpenLite(tab)
+    if not GB.UI.DashboardLite then
         SlashError(GB.L("DASHBOARD_MISSING"))
-        return
+        return false
+    end
+    if GB.UI.Dashboard and GB.UI.Dashboard.frame and GB.UI.Dashboard.frame:IsShown() then
+        GB.UI.Dashboard.frame:Hide()
+    end
+    if not GB.UI.DashboardLite:Open(tab) then
+        SlashError(GB.L("DASHBOARD_OPEN_FAIL"))
+        return false
+    end
+    return true
+end
+
+local function OpenNox(tab)
+    if not GB.UI.Dashboard then
+        SlashError(GB.L("DASHBOARD_MISSING"))
+        return false
+    end
+    if GB.UI.DashboardLite and GB.UI.DashboardLite:IsShown() then
+        GB.UI.DashboardLite:Hide()
     end
     local ok, err = pcall(function()
         if not GB.UI.Dashboard:TryOpen(tab) then
-            SlashError(GB.L("DASHBOARD_OPEN_FAIL"))
+            error(GB.L("DASHBOARD_OPEN_FAIL"))
         end
     end)
     if not ok then
         SlashError(err)
+        return false
     end
+    if not GB.UI.Dashboard:IsContentVisible() then
+        GB.UI.Dashboard.frame:Hide()
+        GB.API:Print(GB.L("UI_FALLBACK_LITE"))
+        return OpenLite(tab)
+    end
+    return true
 end
+
+local function OpenDashboard(tab)
+    local mode = GetUIMode()
+    if mode == "lite" then
+        OpenLite(tab)
+        return
+    end
+    if mode == "nox" then
+        OpenNox(tab)
+        return
+    end
+    -- auto: try Nox, fallback Lite
+    if OpenNox(tab) then
+        return
+    end
+    OpenLite(tab)
+end
+
+SlashCommands.OpenDashboard = OpenDashboard
 
 function SlashCommands:Handle(input)
     local cmd, rest = input:match("^(%S*)%s*(.*)$")
@@ -132,6 +181,21 @@ function SlashCommands:Handle(input)
             GB.UI.Dashboard:ResetUI()
             GB.API:Print(GB.L("RESETUI_DONE"))
         end
+    elseif cmd == "lite" then
+        local ui = GB.API:GetModuleConfig().ui
+        ui.dashboardMode = "lite"
+        OpenLite(rest ~= "" and rest or "triage")
+        GB.API:Print(GB.L("UI_MODE_LITE"))
+    elseif cmd == "nox" then
+        local ui = GB.API:GetModuleConfig().ui
+        ui.dashboardMode = "nox"
+        OpenNox(rest ~= "" and rest or "triage")
+        GB.API:Print(GB.L("UI_MODE_NOX"))
+    elseif cmd == "debugui" then
+        if GB.UI.Dashboard and GB.UI.Dashboard.DebugUI then
+            GB.UI.Dashboard:DebugUI()
+        end
+        GB.API:Print(GB.L("UI_MODE_LABEL") .. ": " .. GetUIMode())
     elseif cmd == "export" then
         CmdExport()
     else

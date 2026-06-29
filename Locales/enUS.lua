@@ -7,7 +7,7 @@ GB.Locale = L
 
 L["ADDON_LOADED"] = "%s loaded (v%s)."
 L["TYPE_HELP"] = "Type /gb help for commands."
-L["CMD_HELP"] = "Commands: dashboard, config, beacon start|stop|preview|now, inbox, candidates, tests, resetui, export, status"
+L["CMD_HELP"] = "Commands: dashboard, config, beacon start|stop|preview|now, inbox, candidates, tests, resetui, lite, nox, debugui, export, status"
 L["CMD_UNKNOWN"] = "Unknown command. %s"
 L["BEACON_PREVIEW"] = "Preview: %s"
 L["BEACON_STARTED"] = "Recruitment beacon started."
@@ -146,7 +146,18 @@ L["TIMELINE_STATUS"] = "Status"
 L["TIMELINE_NOTE"] = "Notes updated"
 L["TIMELINE_RIO"] = "Raider.IO lookup"
 L["BTN_MARK_ALL_READ"] = "Mark all read"
+L["BTN_MARK_READ"] = "Mark read"
 L["TIP_MARK_ALL"] = "Mark all inbox messages as read"
+L["UNREAD_BADGE"] = "unread"
+L["YES"] = "yes"
+L["NO"] = "no"
+L["UI_MODE_LABEL"] = "UI mode"
+L["UI_MODE_LITE"] = "Nox dashboard enabled. /gb opens the styled officer view."
+L["UI_MODE_NOX"] = "Nox UI enabled. /gb opens the custom dashboard."
+L["UI_FALLBACK_LITE"] = "Custom UI failed — opened Lite dashboard instead."
+L["UI_LITE_BADGE"] = "Nox UI"
+L["LITE_BEACON_HINT"] = "Use /gb beacon start|stop|preview|now for beacon controls."
+L["LITE_SETTINGS_HINT"] = "/gb lite — Lite UI (default) | /gb nox — custom UI | /gb debugui — diagnostics"
 
 function GB.ApplyLocale(locale)
     GB.Locale = GB.LocaleCatalogs[locale] or GB.LocaleCatalogs.enUS

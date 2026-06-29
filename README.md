@@ -30,16 +30,22 @@ Standalone World of Warcraft addon for guild officers: recruitment beacon, whisp
 ## Documentation
 
 - [Vision et roadmap](docs/vision-et-roadmap.md) — positionnement, lots, portes de déploiement (CurseForge/Wago), Nox vs public
+- [Roster et membres](docs/roster-et-membres.md) — module Roster, panneau membre
+- [Jouer ensemble (Sessions M+)](docs/play-together-sessions.md) — dispos multi-perso, clés, intérêts guilde
 - [Maquette dashboard](docs/dashboard-maquette.md) — écrans détaillés (campagnes, roster, pipeline)
 - [Direction artistique](docs/art-direction.md) — tokens UI, khalandras.eu
 
 ## Architecture
 
 ```
-Core/       Bootstrap, EventBus, profiles, widgets
-Modules/    Beacon, Inbox, Candidates
+Core/       Bootstrap, EventBus, profiles, widgets, ModuleManager
+Modules/    Inbox, Candidates, Replies, Campaigns, Trial, Roster,
+            MemberPortal, Sessions, Community, Brief
 UI/         Dashboard, ConfigPanel, slash commands
 ```
+
+- [Lots et modules](docs/lots-et-modules.md) — roadmap 0–10, intégration modules
+- [Modules (architecture)](docs/modules-architecture.md) — catalogue, GuildStore, events
 
 SavedVariables: `GuildBeaconDB`
 

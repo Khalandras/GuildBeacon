@@ -6,7 +6,7 @@ local L = GB.LocaleCatalogs.frFR
 
 L["ADDON_LOADED"] = "%s charge (v%s)."
 L["TYPE_HELP"] = "Tape /gb help pour les commandes."
-L["CMD_HELP"] = "Commandes : dashboard, config, beacon start|stop|preview|now, inbox, candidates, tests, resetui, export, status"
+L["CMD_HELP"] = "Commandes : dashboard, config, beacon start|stop|preview|now, inbox, candidates, tests, resetui, lite, nox, debugui, export, status"
 L["CMD_UNKNOWN"] = "Commande inconnue. %s"
 L["BEACON_PREVIEW"] = "Apercu : %s"
 L["BEACON_STARTED"] = "Balise de recrutement demarree."
@@ -146,6 +146,17 @@ L["TIMELINE_MESSAGE"] = "Message"
 L["TIMELINE_STATUS"] = "Statut"
 L["TIMELINE_NOTE"] = "Notes modifiees"
 L["TIMELINE_RIO"] = "Lookup Raider.IO"
+L["BTN_MARK_READ"] = "Marquer lu"
+L["UNREAD_BADGE"] = "non lu"
+L["YES"] = "oui"
+L["NO"] = "non"
+L["UI_MODE_LABEL"] = "Mode interface"
+L["UI_MODE_LITE"] = "Tableau Nox active. /gb ouvre la vue officiers stylisee."
+L["UI_MODE_NOX"] = "Interface Nox activee. /gb ouvre le tableau personnalise."
+L["UI_FALLBACK_LITE"] = "Interface custom en echec — ouverture de l'interface Lite."
+L["UI_LITE_BADGE"] = "Interface Nox"
+L["LITE_BEACON_HINT"] = "Utilisez /gb beacon start|stop|preview|now pour la balise."
+L["LITE_SETTINGS_HINT"] = "/gb lite — Lite (defaut) | /gb nox — custom | /gb debugui — diagnostic"
 
 if GetLocale and GetLocale() == "frFR" then
     GB.ApplyLocale("frFR")

@@ -72,5 +72,12 @@ function Bootstrap:OnPlayerLogin()
     if GB.WIDGETS_BUILD then
         API:Print("|cff6b6178Widgets build:|r %s", GB.WIDGETS_BUILD)
     end
+    if GB.UI and GB.UI.Widgets and GB.UI.Widgets.PurgeLegacyDashboardFrames then
+        GB.UI.Widgets:PurgeLegacyDashboardFrames()
+    end
+    local ui = API:GetModuleConfig().ui
+    if ui and ui.dashboardMode then
+        API:Print("|cff6b6178UI mode:|r %s", ui.dashboardMode)
+    end
     API:Print(GB.L("TYPE_HELP"))
 end

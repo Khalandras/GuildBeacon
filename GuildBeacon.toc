@@ -4,7 +4,7 @@
 ## Notes: Guild recruitment beacon, whisper inbox and candidate pipeline.
 ## Notes-frFR: Balise de recrutement, boite MP et pipeline candidats pour officiers de guilde.
 ## Author: Khalandras
-## Version: 0.3.2
+## Version: 0.3.5
 ## SavedVariables: GuildBeaconDB
 ## Category: Guild
 ## Category-frFR: Guilde
@@ -35,6 +35,7 @@ Modules\Candidates\Core\Enrichment.lua
 Modules\Candidates\Module.lua
 Modules\Candidates\Register.lua
 UI\SlashCommands.lua
+UI\DashboardLite.lua
 UI\Dashboard.lua
 UI\ConfigPanel.lua
 Init.lua

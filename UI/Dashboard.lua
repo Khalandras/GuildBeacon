@@ -138,6 +138,13 @@ local function ReleaseDashboardFrame(frame)
     frame:SetParent(nil)
 end
 
+local function NukeLegacyGlobalFrame(name)
+    local frame = _G[name]
+    if frame then
+        ReleaseDashboardFrame(frame)
+    end
+end
+
 local function ClearDashboardRefs(self)
     self.frame = nil
     self.headerBand = nil
@@ -240,15 +247,35 @@ function Dashboard:IsFrameReady()
     if self.headerBand.GetNumPoints and self.headerBand:GetNumPoints() < 1 then
         return false
     end
-    return self.splitView
-        and self.fullView
-        and self.listScroll
-        and self.listContent
-        and self.tabButtons
+    if not (self.splitView and self.fullView and self.listScroll and self.listContent and self.tabButtons) then
+        return false
+    end
+    return self:IsContentVisible()
+end
+
+function Dashboard:IsContentVisible()
+    if not self.frame or not self.headerBand or not self.body then
+        return false
+    end
+    local hw = self.headerBand:GetWidth()
+    local hh = self.headerBand:GetHeight()
+    if not hw or hw < 80 or not hh or hh < 8 then
+        return false
+    end
+    local _, bh = self.body:GetSize()
+    if not bh or bh < 40 then
+        return false
+    end
+    if self.splitView and self.fullView then
+        if not self.splitView:IsShown() and not self.fullView:IsShown() then
+            return false
+        end
+    end
+    return true
 end
 
 function Dashboard:DestroyFrame()
-    local frame = self.frame or _G.GuildBeaconDashboard
+    local frame = self.frame or _G.GuildBeaconOfficerUI or _G.GuildBeaconDashboard
     if frame then
         ReleaseDashboardFrame(frame)
     end
@@ -256,10 +283,11 @@ function Dashboard:DestroyFrame()
 end
 
 function Dashboard:InvalidateFrameIfStale()
+    NukeLegacyGlobalFrame("GuildBeaconDashboard")
     if not self.frame then
         return
     end
-    if self:IsFrameReady() and (GetUI().layoutVersion or 0) >= 11 then
+    if self:IsFrameReady() then
         return
     end
     self:DestroyFrame()
@@ -477,10 +505,11 @@ function Dashboard:EnsureFrame()
         return true
     end
 
-    local existing = self.frame or _G.GuildBeaconDashboard
+    local existing = self.frame or _G.GuildBeaconOfficerUI or _G.GuildBeaconDashboard
     if existing then
         ReleaseDashboardFrame(existing)
     end
+    NukeLegacyGlobalFrame("GuildBeaconDashboard")
     ClearDashboardRefs(self)
 
     local widgets = W()
@@ -494,9 +523,9 @@ function Dashboard:EnsureFrame()
     ui.frameWidth = fw
     ui.frameHeight = fh
 
-    local f = CreateFrame("Frame", "GuildBeaconDashboard", UIParent)
+    local f = CreateFrame("Frame", "GuildBeaconOfficerUI", UIParent)
     f:SetSize(fw, fh)
-    f:SetClipsChildren(true)
+    f:SetClipsChildren(false)
     ClearFrameDecorations(f)
     if ui.framePoint then
         local p = ui.framePoint
@@ -651,11 +680,11 @@ function Dashboard:EnsureFrame()
         end
     end)
 
-    ui.layoutVersion = 11
+    ui.layoutVersion = 12
 
     if not Dashboard._escapeRegistered then
         UISpecialFrames = UISpecialFrames or {}
-        tinsert(UISpecialFrames, "GuildBeaconDashboard")
+        tinsert(UISpecialFrames, "GuildBeaconOfficerUI")
         Dashboard._escapeRegistered = true
     end
 
@@ -1544,12 +1573,18 @@ end
 
 function Dashboard:ResetUI()
     self:DestroyFrame()
+    NukeLegacyGlobalFrame("GuildBeaconDashboard")
+    NukeLegacyGlobalFrame("GuildBeaconOfficerUI")
+    if GB.UI.DashboardLite then
+        GB.UI.DashboardLite:ResetUI()
+    end
     local ui = GetUI()
     ui.framePoint = nil
     ui.frameWidth = 720
     ui.frameHeight = 560
-    ui.layoutVersion = 11
+    ui.layoutVersion = 12
     ui.dashboardScale = 1
+    ui.dashboardMode = ui.dashboardMode or "lite"
 end
 
 function Dashboard:EnsureVisible()
@@ -1589,6 +1624,39 @@ local function IsFrameOnScreen(frame)
         return true
     end
     return right > 0 and left < sw and top > 0 and bottom < sh
+end
+
+function Dashboard:DebugUI()
+    local ui = GetUI()
+    local lines = {
+        string.format("GuildBeacon v%s | widgets %s", GB.Version or "?", GB.WIDGETS_BUILD or "n/a"),
+        string.format("dashboardMode=%s layoutVersion=%s", ui.dashboardMode or "?", ui.layoutVersion or "?"),
+        string.format("nox frame=%s ready=%s visible=%s shown=%s",
+            tostring(self.frame ~= nil),
+            tostring(self:IsFrameReady()),
+            tostring(self:IsContentVisible()),
+            tostring(self.frame and self.frame:IsShown())),
+        string.format("legacy GuildBeaconDashboard=%s OfficerUI=%s Lite=%s",
+            tostring(_G.GuildBeaconDashboard ~= nil),
+            tostring(_G.GuildBeaconOfficerUI ~= nil),
+            tostring(_G.GuildBeaconDashboardLite ~= nil)),
+    }
+    if self.frame then
+        lines[#lines + 1] = string.format("frame %dx%d scale=%s", self.frame:GetWidth(), self.frame:GetHeight(), tostring(self.frame:GetScale()))
+    end
+    if self.headerBand then
+        lines[#lines + 1] = string.format("header %dx%d points=%s", self.headerBand:GetWidth(), self.headerBand:GetHeight(), tostring(self.headerBand:GetNumPoints and self.headerBand:GetNumPoints() or "?"))
+    end
+    if self.body then
+        lines[#lines + 1] = string.format("body %dx%d split=%s full=%s", self.body:GetWidth(), self.body:GetHeight(), tostring(self.splitView and self.splitView:IsShown()), tostring(self.fullView and self.fullView:IsShown()))
+    end
+    for _, line in ipairs(lines) do
+        if GB.API and GB.API.Print then
+            GB.API:Print(line)
+        elseif DEFAULT_CHAT_FRAME then
+            DEFAULT_CHAT_FRAME:AddMessage("|cffd4af37GuildBeacon:|r " .. line)
+        end
+    end
 end
 
 function Dashboard:TryOpen(tab)
@@ -1654,6 +1722,10 @@ function Dashboard:Open(tab)
 end
 
 function Dashboard:Initialize()
+    if W() and W().PurgeLegacyDashboardFrames then
+        W():PurgeLegacyDashboardFrames()
+    end
+    NukeLegacyGlobalFrame("GuildBeaconDashboard")
     StaticPopupDialogs.GUILDBEACON_CONFIRM_LIVE = {
         text = GB.L("POPUP_LIVE_TEXT"),
         button1 = GB.L("POPUP_CONFIRM"),

@@ -1,4 +1,4 @@
---- GB-WIDGETS-BUILD 20260629E
+--- GB-WIDGETS-BUILD 20260629F
 --- Nox design system for GuildBeacon (no BackdropTemplate).
 
 local GB = GuildBeacon
@@ -7,7 +7,7 @@ local WHITE_TEX = "Interface\\Buttons\\WHITE8X8"
 local Widgets = {}
 GB.UI = GB.UI or {}
 GB.UI.Widgets = Widgets
-GB.WIDGETS_BUILD = "20260629E"
+GB.WIDGETS_BUILD = "20260629F"
 
 local function Hex(hex)
     hex = (hex or ""):gsub("#", "")
@@ -620,20 +620,43 @@ function Widgets:SetTabBadge(btn, count)
     end
 end
 
+local function BindScrollWheel(scroll)
+    if not scroll then
+        return
+    end
+    scroll:EnableMouse(true)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local step = math.max(20, math.floor((self:GetHeight() or 120) * 0.18))
+        local cur = self:GetVerticalScroll()
+        local maxV = self:GetVerticalScrollRange()
+        if delta > 0 then
+            self:SetVerticalScroll(math.max(0, cur - step))
+        else
+            self:SetVerticalScroll(math.min(maxV, cur + step))
+        end
+    end)
+end
+
 function Widgets:CreateScrollArea(parent, width, height)
     local shell = CreateFrame("Frame", nil, parent)
     shell:SetSize(width, height)
+    shell:SetClipsChildren(true)
     self:ApplyModernSurface(shell, "bgSecondary", false)
-    local scroll = CreateFrame("ScrollFrame", nil, shell, "UIPanelScrollFrameTemplate")
-    StripBackdrop(scroll)
-    StyleScrollBar(scroll)
+
+    -- Plain ScrollFrame: no UIPanelScrollFrameTemplate (avoids magenta corner artifacts).
+    local scroll = CreateFrame("ScrollFrame", nil, shell)
     scroll:SetPoint("TOPLEFT", 6, -6)
-    scroll:SetPoint("BOTTOMRIGHT", -10, 6)
+    scroll:SetPoint("BOTTOMRIGHT", -8, 6)
+    BindScrollWheel(scroll)
+
+    local innerW = math.max(40, (width or 200) - 20)
     local child = CreateFrame("Frame", nil, scroll)
-    child:SetSize(math.max(40, width - 34), math.max(40, height - 12))
+    child:SetSize(innerW, math.max(40, (height or 200) - 12))
     scroll:SetScrollChild(child)
     scroll.content = child
     scroll.shell = shell
+
     scroll.ClearAllPoints = function()
         shell:ClearAllPoints()
     end
@@ -642,18 +665,20 @@ function Widgets:CreateScrollArea(parent, width, height)
     end
     scroll.SetSize = function(_, w, h)
         shell:SetSize(w, h)
-        child:SetWidth(math.max(40, (w or width) - 34))
+        innerW = math.max(40, (w or width) - 20)
+        child:SetWidth(innerW)
         if h then
-            child:SetHeight(math.max(40, h - 8))
+            child:SetHeight(math.max(40, h - 12))
         end
     end
     scroll.SetHeight = function(_, h)
         shell:SetHeight(h)
-        child:SetHeight(math.max(40, h - 8))
+        child:SetHeight(math.max(40, h - 12))
     end
     scroll.SetWidth = function(_, w)
         shell:SetWidth(w)
-        child:SetWidth(math.max(40, w - 34))
+        innerW = math.max(40, w - 20)
+        child:SetWidth(innerW)
     end
     scroll.GetHeight = function()
         return shell:GetHeight()
@@ -661,7 +686,35 @@ function Widgets:CreateScrollArea(parent, width, height)
     scroll.GetWidth = function()
         return shell:GetWidth()
     end
+    scroll.UpdateContentHeight = function(_, contentH)
+        child:SetHeight(math.max(40, contentH or 40))
+    end
     return scroll
+end
+
+function Widgets:PurgeLegacyDashboardFrames()
+    for _, name in ipairs({ "GuildBeaconDashboard", "GuildBeaconOfficerUI" }) do
+        local frame = _G[name]
+        if frame then
+            frame:Hide()
+            if frame.StopMovingOrSizing then
+                frame:StopMovingOrSizing()
+            end
+            if frame.GetChildren then
+                for _, child in ipairs({ frame:GetChildren() }) do
+                    child:SetParent(nil)
+                end
+            end
+            if frame.GetRegions then
+                for _, region in ipairs({ frame:GetRegions() }) do
+                    if region.SetParent then
+                        region:SetParent(nil)
+                    end
+                end
+            end
+            frame:SetParent(nil)
+        end
+    end
 end
 
 function Widgets:CreateScrollList(parent, width, height)

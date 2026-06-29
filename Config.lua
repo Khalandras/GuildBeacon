@@ -4,7 +4,7 @@ GuildBeacon = GuildBeacon or {}
 local GB = GuildBeacon
 
 GB.ADDON_NAME = "GuildBeacon"
-GB.Version = "0.3.2"
+GB.Version = "0.3.5"
 
 GB.DEFAULTS = {
     beacon = {
@@ -56,10 +56,11 @@ GB.DEFAULTS = {
         autoEnrichOnMessage = true,
     },
     ui = {
+        dashboardMode = "lite",
         dashboardScale = 1,
         frameWidth = 720,
         frameHeight = 560,
-        layoutVersion = 11,
+        layoutVersion = 12,
         lastTab = "triage",
         selectedKey = nil,
         statusFilter = "",
@@ -70,7 +71,7 @@ GB.DEFAULTS = {
     },
 }
 
-GB.DB_VERSION = 15
+GB.DB_VERSION = 16
 
 function GB.MigrateDB(db)
     if not db then
@@ -240,5 +241,15 @@ function GB.MigrateDB(db)
             profile.ui.layoutVersion = 11
         end
         db.version = 15
+    end
+    if db.version < 16 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.ui = profile.ui or {}
+            if profile.ui.dashboardMode == nil then
+                profile.ui.dashboardMode = "lite"
+            end
+            profile.ui.layoutVersion = 12
+        end
+        db.version = 16
     end
 end

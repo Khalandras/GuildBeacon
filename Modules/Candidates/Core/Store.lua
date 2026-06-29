@@ -5,6 +5,7 @@ GB.Modules.Candidates = GB.Modules.Candidates or {}
 local Store = {}
 GB.Modules.Candidates.Store = Store
 
+GB.UI = GB.UI or {}
 local Widgets = GB.UI.Widgets
 local messageSeq = 0
 

@@ -137,7 +137,8 @@ Tailles suggérées : H1 28px · H2 20px · corps 15px · small 13px · line-hei
 | Fermeture | Bouton × custom, **Échap** (`UISpecialFrames`) |
 | Drag | Header + bande titre uniquement |
 
-**Maquette détaillée (vision 0.4+) :** `docs/dashboard-maquette.md` (campagnes, roster du soir, pipeline essai, réglages par sections).
+**Maquette détaillée (vision 0.4+) :** `docs/dashboard-maquette.md` (campagnes, roster du soir, pipeline essai, réglages par sections).  
+**Canvas interactif :** `canvases/guildbeacon-dashboard-mockup.canvas.tsx` (onglets cliquables, toggle thème Default/Nox).
 
 **Chrome global :**
 

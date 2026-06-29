@@ -2,7 +2,7 @@
 
 Document de synthèse : positionnement produit, agent de réflexion GM/RL, état du code, lots de travail, portes de déploiement (CurseForge, Wago), passage Nox → grand public.
 
-**Version doc :** 1.2 · **Addon de référence :** 0.3.0+  
+**Version doc :** 1.3 · **Addon de référence :** 0.3.0+  
 **Complète :** `README.md`, `docs/art-direction.md`, `CHANGELOG.md`
 
 ---
@@ -11,11 +11,11 @@ Document de synthèse : positionnement produit, agent de réflexion GM/RL, état
 
 ### 1.1 Ce qu'est GuildBeacon
 
-Addon WoW **standalone** pour officiers de guilde : balise de recrutement, inbox MP/chat guilde, pipeline candidats.
+Addon WoW **standalone** pour **officiers et membres** de guilde : recrutement, roster, annonces auto, dispos raid.
 
 | Axe | Choix |
 |---|---|
-| Public | Officiers (GM, recruteur, RL impliqué dans le roster) |
+| Public | Officiers (dashboard complet) · Membres (panneau léger `/gb membre`) |
 | Registre | Outil métier sobre, pas fantasy décoratif |
 | Sessions | Courtes, usage fréquent |
 | Versions WoW | Retail prioritaire ; Classic/Era en option documentée |
@@ -27,8 +27,10 @@ Addon WoW **standalone** pour officiers de guilde : balise de recrutement, inbox
 Volontairement hors périmètre (marché saturé ou hors ADN) :
 
 - Loot council, DPS meters, logs combat
-- Invite mass, planner M+ complet
+- Invite mass, planner M+ complet, assigns boss / CDM tactique
 - Surveillance toxique des membres
+
+**Inclus (élargi) :** gestion roster (core/bench, lineup, dispos, présence), panneau membre. Voir [roster-et-membres.md](roster-et-membres.md).
 
 Inspiration possible des workflows MRT / RCLootCouncil / Details, pas de clone de leurs features.
 
@@ -36,11 +38,11 @@ Inspiration possible des workflows MRT / RCLootCouncil / Details, pas de clone d
 
 GuildBeacon **complet** (vision long terme, Porte C) :
 
-- Cycle recrutement fermé : premier contact → trial → accepté/rejeté
+- Cycle recrutement fermé : premier contact → trial → accepté → **membre roster**
+- **Roster** : core/bench, lineup du soir, dispos membres, présence
+- Campagnes auto (guilde + manques du soir) alimentées par le roster
+- Espace **membre** : prochain raid, déclarer dispo, suivi essai
 - Continuité multi-officier (données guilde partagées)
-- Templates MP, métriques, trial structuré
-- Sync web **optionnelle** (khalandras.eu ou autre)
-- Déployable et recommandable sans support personnel du dev
 
 GuildBeacon **deployable plateformes** (Porte A) est un seuil plus bas : voir section 6.
 
@@ -88,9 +90,10 @@ GuildBeacon **deployable plateformes** (Porte A) est un seuil plus bas : voir se
 
 ```
 Core/       Bootstrap, EventBus, profils, widgets, thèmes
-Modules/    Beacon, Inbox, Candidates (+ futurs : Templates, Trial, Brief)
-UI/         Dashboard, ConfigPanel, slash commands
-docs/       art-direction, vision-et-roadmap, patchnotes
+Modules/    Inbox, Candidates, Replies, Campaigns, Trial, Roster,
+            MemberPortal, Sessions, Community, Brief
+UI/         Dashboard, MemberPortal, slash commands
+docs/       lots-et-modules.md, modules-architecture.md, …
 ```
 
 Sync future : companion lit export JSON → dashboard web + Discord (hors client WoW).
@@ -461,7 +464,8 @@ Référence permanente pour prioriser les features et l'agent de réflexion prod
 | Pilier | Idée peu couverte ailleurs |
 |---|---|
 | Recrutement | Scorecard candidat : tags structurés (spec, dispo, attitude) |
-| Roster | Heatmap couverture rôle (saisie 30 s, pas spreadsheet) |
+| Roster | Module roster + lineup du soir lié campagnes ; heatmap rôles |
+| Membres | Dispo raid, **sessions M+** (multi-perso, +8/+16), fill volontaire |
 | Présence | Streak d'absence manuel, alerte « 3e absence sans message » |
 | Communication | Templates MP liés au statut pipeline |
 | Progression | Objectif trial explicite + checklist par soir |
@@ -550,169 +554,64 @@ La plupart des addons vivent longtemps entre Porte A et Porte B. Ne pas retarder
 
 ## 7. Lots de travail
 
-Chaque lot : scope, sortie, porte visée.
+**Document complet :** [lots-et-modules.md](lots-et-modules.md) (lots 0–10, catalogue modules, GuildStore, TOC, events).
 
-### Lot 0 — Fondations publiques
+### 7.1 Enchaînement
 
-**Scope**
+```
+Lot 0 Fondations publiques
+Lot 1 Recrutement solo (Campaigns MVP)
+Lot 2 Pipeline + campagnes + Ambassador + Gardien
+Lot 3 Publication ══════════════════════════════► PORTE A
+Lot 4 GuildStore (multi-officier)
+Lot 5 Roster + Trial + parrain
+Lot 6 MemberPortal + Brief + Community (annuaire, focus)
+Lot 7 Sessions M+ + cohésion (merci, duo, events)
+Lot 8 Synthèse GM + capsule tier ═══════════════► PORTE B / C
+Lot 9 Sync 1.0 ════════════════════════════════► PORTE C
+Lot 10 Horizon (post-1.0, optionnel)
+```
 
-- Système de thèmes : `default` (public) vs `nox` (option ou détection KhalandrasUICore)
-- Tokens centralisés dans `Branding.lua` / `Widgets.lua` (plus de couleurs NØX en dur)
-- Footer configurable (vide, URL perso, Khalandras si thème nox)
-- Locales : retirer références Khalandras des strings par défaut public
-- CHANGELOG 0.3.x à jour ; note privacy (local only, pas de télémétrie)
-- README orienté installateur externe
+### 7.2 Modules cible (1.0)
 
-**Sortie :** un GM externe ne voit pas Nox ni khalandras.eu sans l'avoir choisi.
+| Module | Rôle court |
+|---|---|
+| Inbox | Capture messages |
+| Candidates | Pipeline + Ambassador |
+| Replies | Templates MP |
+| Campaigns | Posts auto + Gardien |
+| Trial | Essai + parrain |
+| Roster | Membres + lineup + absences |
+| MemberPortal | `/gb membre` |
+| Sessions | M+ et jouer ensemble |
+| Community | Events, sondages, merci, duo, annuaire |
+| Brief | Popup pré-raid |
 
-**Porte :** prérequis à tout. Pas listable seul.
+`Core/GuildStore` : données guilde partagées (Lot 4). `UI/Dashboard` : officiers, pas un module.
 
----
+### 7.3 Récap lots (une ligne)
 
-### Lot 1 — Cœur recrutement solo
+| Lot | Version | Sortie |
+|---|---|---|
+| 0 | 0.3.1 | Thème public, neutre |
+| 1 | 0.4.0 | Recrutement + 2 campagnes |
+| 2 | 0.5.0-b | Pipeline fermé, Ambassador, Gardien |
+| 3 | 0.5.0 | **CurseForge (Porte A)** |
+| 4 | 0.6.0 | Données guilde partagées |
+| 5 | 0.6.0 | Roster + trial + parrain |
+| 6 | 0.7.0 | Membres + brief |
+| 7 | 0.8.0 | Sessions M+ + social |
+| 8 | 0.9.0 | Synthèse GM, capsule |
+| 9 | 1.0.0 | Sync opt-in |
+| 10 | post-1.0 | Roulette bench, BRB, etc. |
 
-**Scope**
-
-- Stabiliser 0.3.x (migrations, TestHarness, QA manuelle)
-- Triage + pipeline + beacon + settings sans régression
-- Éditeur templates beacon + **fiche roster du soir** (`{needs}`)
-- Purge / rétention messages et archivés
-- Menu clic droit triage (archiver, lu, ouvrir pipeline)
-- Début refactor **campagnes** : 2 profils (guilde / roster soir), activation manuelle « ce soir »
-
-**Sortie :** un officier solo gère le recrutement sur un perso ; peut poster guilde et roster sans mélanger les messages.
-
-**Porte :** alpha interne.
-
----
-
-### Lot 2 — Réponses et pipeline enrichi
-
-**Scope**
-
-- Templates MP par statut (`new`, `contacted`, `trial`, …)
-- **Campagnes beacon** : intervalles et fenêtres par campagne, anti-spam par campagne, calendrier raid
-- **Templates conditionnels** (poster seulement si rôle manquant)
-- Bouton répondre (whisper pré-rempli, pas d'envoi auto)
-- Tags candidat (spec, dispo, etc.)
-- Stats conversion (new → trial → accepted)
-- Import JSON avec merge intelligent
-
-**Sortie :** boucle message → décision → réponse dans l'addon.
-
-**Porte :** candidat **Porte A** (avec Lot 0 + Lot 3).
-
----
-
-### Lot 3 — Packaging et confiance
-
-**Scope**
-
-- Fiche CurseForge/Wago : screenshots thème default, pitch FR/EN
-- TOC, semver, notes de version par release
-- Panneau « Première utilisation » (inbox, beacon dry-run, live confirm)
-- `/gb help` et tooltips autonomes
-- Minimap / broker optionnel, badge non-lus
-- Issues GitHub publiques
-- Classic : TOC + fallbacks, ou badge « Retail only » sur la fiche
-
-**Sortie :** publish sans honte.
-
-**Porte :** **ouvre les plateformes** (avec Lot 0 + Lot 2).
-
----
-
-### Lot 4 — Données guilde (multi-officier)
-
-**Scope**
-
-- `GuildBeaconDB.guildStores[guildKey]` + migration profil → guilde
-- Config UI perso vs données guilde partagées
-- Permissions grade officier ; `updatedBy` / `updatedAt`
-- Export guilde filtré, backup clipboard
-
-**Sortie :** plusieurs officiers, même pipeline.
-
-**Porte :** **Porte B**.
-
----
-
-### Lot 5 — Trial métier
-
-**Scope**
-
-- Fiche trial : dates, objectifs, checklist par soir
-- Timeline `trial_session`
-- Filtre / badge trials actifs
-- Rappel pré-raid opt-in
-- Transition trial → accepted/rejected avec raison
-
-**Sortie :** le statut `trial` devient un processus.
-
-**Porte :** différenciation Porte B+.
-
----
-
-### Lot 6 — Brief officier (léger)
-
-**Scope**
-
-- Popup brief optionnelle avant soir raid
-- Roster couverture manuel (tank/heal/melee/range)
-- Flags absence + streak
-- Jours raid en config
-
-**Sortie :** préparation recrutement en 2 min, pas addon raid.
-
-**Porte :** nice-to-have avant 1.0, pas bloquant plateformes.
-
----
-
-### Lot 7 — Sync Khalandras (optionnel)
-
-**Scope**
-
-- Schéma export v2, import site khalandras.eu
-- Dashboard web + bot Discord
-- Activé seulement si opt-in explicite « Sync cloud »
-
-**Sortie :** écosystème Khalandras, pas dépendance utilisateur CurseForge.
-
-**Porte :** post Porte A ; parallélisable avec Lot 4–5.
-
----
-
-### Lot 8 — Maturité 1.0
-
-**Scope**
-
-- Handoff pack
-- Métriques turnover / conversion
-- Son nouveau MP (off par défaut)
-- Tests Classic si déclaré supporté
-- Roadmap publique trimestrielle
-
-**Sortie :** vision « complète » section 1.3.
-
-**Porte :** **Porte C**.
+**Chemin CurseForge :** Lot 0 → 1 → 2 → 3. Ne pas attendre Lot 4–7 pour publier.
 
 ---
 
 ## 8. Enchaînement et priorités
 
-```
-Lot 0 ──┬── Lot 1 ── Lot 2 ── Lot 3  ══► PORTE A (listable beta)
-        │
-        └── thème public en parallèle de Lot 1–2
-
-Lot 4 ── Lot 5 ── Lot 6  ══► PORTE B (recommandable)
-
-Lot 7 (sync optionnelle)     Lot 8  ══► PORTE C (1.0 mature)
-```
-
-**Chemin le plus court vers CurseForge :** Lot 0 → Lot 1 → Lot 2 → Lot 3.
-
-**Ne pas attendre** Lot 4 ou 7 pour publier. Documenter en beta : « v0.x = un officier, export JSON pour partager ».
+Voir section 7 et [lots-et-modules.md](lots-et-modules.md) §7.
 
 ---
 
@@ -837,3 +736,4 @@ Règles : pas de `BackdropTemplate`, pas d'animations, vanilla-first pour les ic
 | 1.0 | 2026-06-29 | Création : synthèse vision, agent cerveau, lots, portes A/B/C, Nox vs public |
 | 1.1 | 2026-06-29 | Section 3 : campagnes beacon, templates auto guilde vs roster du soir |
 | 1.2 | 2026-06-29 | Section 3.13 : promo addon et campagnes spotlight métiers/features |
+| 1.3 | 2026-06-29 | Lots refaits §7 ; lien lots-et-modules.md (10 modules) |
