@@ -2,6 +2,27 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] - 2026-07-30
+
+### Added
+
+- **GuildBeacon Recruit** — onglet **Candidatures** unifié (fusion Messages + Pipeline).
+- Ownership manuel (`owner`, assignation, rappels `nextActionAt`).
+- Champs CRM structurés (spec/rôle obligatoire avant essai).
+- Création manuelle candidat (Discord, manuel, parrainage).
+- Bandeau KPI, filtres À traiter / En cours / Clôturés / Mes dossiers.
+- Checklist pré-export multi-officier + handoff enrichi.
+- Export schéma **v4**.
+- Toast rappels follow-up du jour.
+
+### Changed
+
+- Dashboard **3 onglets** : Candidatures · Campagnes · Réglages.
+- Modules Community, Sessions, Brief, MemberPortal désactivés par défaut (mode Recruit).
+- Rappel export : **3 jours** par défaut.
+- Template campagne guilde générique pour nouvelles installations.
+- Migrations DB **v32–v35**.
+
 ## [1.1.0] - 2026-06-24
 
 ### Added

@@ -4,7 +4,7 @@ GuildBeacon = GuildBeacon or {}
 local GB = GuildBeacon
 
 GB.ADDON_NAME = "GuildBeacon"
-GB.Version = "1.1.0"
+GB.Version = "1.2.0"
 
 local function DefaultGuildCampaign()
     return {
@@ -20,7 +20,7 @@ local function DefaultGuildCampaign()
             {
                 id = "default",
                 label = "Recrutement",
-                body = "[{guild}] 4/9 MM | Fin des PU, roster stable en finition | Recrute DPS distant (AUG • Equi • Autre) / Heal (hors Druide/Sham) | Jeu/Dim 20h45-23h30 | MP {contact}",
+                body = "[{guild}] Recrutement actif — MP {contact} avec votre spec et vos dispos raid / M+.",
             },
             {
                 id = "raid",
@@ -199,7 +199,12 @@ GB.DEFAULTS = {
         frameWidth = 720,
         frameHeight = 560,
         layoutVersion = 12,
-        lastTab = "triage",
+        lastTab = "applications",
+        applicationFilter = "to_handle",
+        applicationSort = "priority",
+        showLegacyModules = false,
+        recruitModeSeen = false,
+        followupReminderShown = nil,
         selectedKey = nil,
         statusFilter = "",
         searchQuery = "",
@@ -225,7 +230,7 @@ GB.DEFAULTS = {
     },
     sync = {
         khalandrasOptIn = false,
-        exportReminderDays = 7,
+        exportReminderDays = 3,
         lastExportAt = 0,
         lastReminderAt = 0,
         siteUrl = "https://khalandras.eu/guildbeacon/import",
@@ -234,7 +239,7 @@ GB.DEFAULTS = {
     useGuildStore = true,
 }
 
-GB.DB_VERSION = 31
+GB.DB_VERSION = 35
 
 local function DeepCopy(value)
     if type(value) ~= "table" then
@@ -748,5 +753,99 @@ function GB.MigrateDB(db)
             end
         end
         db.version = 31
+    end
+    if db.version < 32 then
+        local function migratePeople(store)
+            if not store or not store.people then
+                return
+            end
+            for key, person in pairs(store.people) do
+                person.key = person.key or key
+                person.fields = person.fields or {
+                    specRole = "",
+                    schedule = "",
+                    logsUrl = "",
+                    prevGuild = "",
+                    motivation = "",
+                    discord = "",
+                }
+                if person.referredBy and person.referredBy ~= "" and not person.source then
+                    person.source = "referral"
+                elseif not person.source then
+                    person.source = "whisper"
+                end
+                if person.hints and person.hints.role and person.fields.specRole == "" then
+                    person.fields.specRole = person.hints.role
+                end
+            end
+        end
+        for _, profile in pairs(db.profiles or {}) do
+            migratePeople(profile.candidateStore)
+        end
+        for _, record in pairs(db.guildStores or {}) do
+            migratePeople(record.candidateStore)
+        end
+        db.version = 32
+    end
+    if db.version < 33 then
+        local function migrateOwnership(store)
+            if not store or not store.people then
+                return
+            end
+            for key, person in pairs(store.people) do
+                person.key = person.key or key
+                if person.owner == nil then
+                    person.owner = nil
+                end
+                if person.ownerSince == nil then
+                    person.ownerSince = nil
+                end
+                if person.nextActionAt == nil then
+                    person.nextActionAt = nil
+                end
+                if person.nextActionNote == nil then
+                    person.nextActionNote = ""
+                end
+            end
+        end
+        for _, profile in pairs(db.profiles or {}) do
+            migrateOwnership(profile.candidateStore)
+            profile.ui = profile.ui or {}
+            if profile.ui.applicationFilter == nil then
+                profile.ui.applicationFilter = "to_handle"
+            end
+            if profile.ui.applicationSort == nil then
+                profile.ui.applicationSort = "priority"
+            end
+            if profile.ui.lastTab == "triage" or profile.ui.lastTab == "pipeline" then
+                profile.ui.lastTab = "applications"
+            end
+        end
+        for _, record in pairs(db.guildStores or {}) do
+            migrateOwnership(record.candidateStore)
+        end
+        db.version = 33
+    end
+    if db.version < 34 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.ui = profile.ui or {}
+            if profile.ui.showLegacyModules == nil then
+                profile.ui.showLegacyModules = false
+            end
+            profile.sync = profile.sync or {}
+            if profile.sync.exportReminderDays == 7 then
+                profile.sync.exportReminderDays = 3
+            end
+        end
+        db.version = 34
+    end
+    if db.version < 35 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.ui = profile.ui or {}
+            if profile.ui.recruitModeSeen == nil then
+                profile.ui.recruitModeSeen = false
+            end
+        end
+        db.version = 35
     end
 end

@@ -24,7 +24,7 @@ end
 function Module:GetMeta()
     return {
         name = "MemberPortal",
-        defaultEnabled = true,
+        defaultEnabled = false,
         OnInitialize = function() end,
         OnEnable = function() end,
         OnDisable = function() end,

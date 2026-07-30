@@ -8,7 +8,7 @@ M.Module = Module
 function Module:GetMeta()
     return {
         name = "Sessions",
-        defaultEnabled = true,
+        defaultEnabled = false,
         OnInitialize = function() end,
         OnEnable = function() end,
         OnDisable = function() end,

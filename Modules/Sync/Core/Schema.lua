@@ -5,7 +5,7 @@ GB.Modules.Sync = GB.Modules.Sync or {}
 local Schema = {}
 GB.Modules.Sync.Schema = Schema
 
-Schema.CURRENT = 3
+Schema.CURRENT = 4
 Schema.MIN_IMPORT = 1
 
 function Schema:GetLabel(version)

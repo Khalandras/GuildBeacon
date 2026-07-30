@@ -56,7 +56,7 @@ end
 function Module:GetMeta()
     return {
         name = "Brief",
-        defaultEnabled = true,
+        defaultEnabled = false,
         OnInitialize = function() end,
         OnEnable = function()
             if ticker then

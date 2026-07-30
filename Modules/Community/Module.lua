@@ -8,7 +8,7 @@ M.Module = Module
 function Module:GetMeta()
     return {
         name = "Community",
-        defaultEnabled = true,
+        defaultEnabled = false,
         OnInitialize = function()
             if M.Store and M.Store.EnsureDefaults then
                 M.Store:EnsureDefaults()

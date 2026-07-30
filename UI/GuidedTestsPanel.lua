@@ -4,7 +4,7 @@ local GB = GuildBeacon
 local Panel = {}
 GB.UI.GuidedTestsPanel = Panel
 
-local STEPS = { "seed", "dry", "export", "clear" }
+local STEPS = { "seed", "assign", "dry", "export", "clear" }
 
 local function W()
     return GB.UI and GB.UI.Widgets
@@ -34,6 +34,16 @@ function Panel:RunStep(stepId)
     if stepId == "seed" and harness.SimulateWhisper then
         harness:SimulateWhisper("TestRecruit-Hyjal", "Apply: heal 720, dispo soirs.")
         GB.API:Print(GB.L("GUIDED_STEP_SEED_DONE"))
+    elseif stepId == "assign" then
+        local store = GB.Modules.Candidates and GB.Modules.Candidates.Store
+        local ownership = GB.Modules.Candidates and GB.Modules.Candidates.Ownership
+        if store and ownership then
+            for key in pairs(store:GetPeople()) do
+                ownership:AssignToMe(key)
+                break
+            end
+        end
+        GB.API:Print(GB.L("GUIDED_STEP_ASSIGN_DONE"))
     elseif stepId == "dry" and harness.DryTickBeacon then
         harness:DryTickBeacon()
         GB.API:Print(GB.L("GUIDED_STEP_DRY_DONE"))
@@ -87,6 +97,7 @@ function Panel:Render(parent, opts)
 
     local labels = {
         seed = "GUIDED_STEP_SEED",
+        assign = "GUIDED_STEP_ASSIGN",
         dry = "GUIDED_STEP_DRY",
         export = "GUIDED_STEP_EXPORT",
         clear = "GUIDED_STEP_CLEAR",

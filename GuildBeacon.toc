@@ -10,7 +10,7 @@
 
 ## Author: Khalandras
 
-## Version: 1.1.0
+## Version: 1.2.0
 
 ## SavedVariables: GuildBeaconDB
 
@@ -87,6 +87,12 @@ Modules\Inbox\Module.lua
 Modules\Inbox\Register.lua
 
 Modules\Candidates\Core\Store.lua
+
+Modules\Candidates\Core\Fields.lua
+
+Modules\Candidates\Core\Ownership.lua
+
+Modules\Candidates\Core\Applications.lua
 
 Modules\Candidates\Core\Ambassador.lua
 
@@ -181,6 +187,18 @@ UI\ContextMenus.lua
 UI\PipelineToolbar.lua
 
 UI\TriageToolbar.lua
+
+UI\ApplicationsToolbar.lua
+
+UI\ApplicationsView.lua
+
+UI\CandidateFields.lua
+
+UI\OwnershipBar.lua
+
+UI\CreateCandidateDialog.lua
+
+UI\ExportHandoffDialog.lua
 
 UI\CampaignWizard.lua
 

@@ -35,12 +35,17 @@ local function CopyJSON(json, okMsg)
 end
 
 local function DoExport()
+    local dlg = GB.UI.ExportHandoffDialog
+    if dlg and dlg.ExportWithChecklist then
+        dlg:ExportWithChecklist()
+        return
+    end
     local serializer = GetSerializer()
     local meta = GetMeta()
     local json = serializer and serializer:ToJSON()
     if CopyJSON(json, nil) and meta then
         meta:RecordExport()
-        local label = serializer and serializer.GetSchemaLabel and serializer:GetSchemaLabel() or "v3"
+        local label = serializer and serializer.GetSchemaLabel and serializer:GetSchemaLabel() or "v4"
         GB.API:Print(GB.L("EXPORT_DONE_SCHEMA"), label)
     end
 end
@@ -102,7 +107,7 @@ function View:Render(parent, opts)
     y = y - 28
 
     local remindCb = widgets:CreateCheckbox(parent, GB.L("SYNC_REMIND_ENABLE"), (sync.exportReminderDays or 0) > 0, function(checked)
-        sync.exportReminderDays = checked and 7 or 0
+        sync.exportReminderDays = checked and 3 or 0
     end)
     remindCb:SetPoint("TOPLEFT", 12, y)
     y = y - 32
@@ -129,6 +134,13 @@ function View:Render(parent, opts)
     end, "ghost")
     webBtn:SetPoint("TOPLEFT", 12, y)
     y = y - 34
+
+    local appsView = GB.UI.ApplicationsView
+    if appsView and appsView.RenderOfficerLoad then
+        y = y - 34
+        appsView:RenderOfficerLoad(parent, { innerW = innerW, y = y })
+        y = y - 22
+    end
 
     local exportBtn = widgets:CreateButton(parent, 120, 28, GB.L("SYNC_EXPORT_NOW"), function()
         DoExport()

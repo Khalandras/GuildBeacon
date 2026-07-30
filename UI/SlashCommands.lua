@@ -329,7 +329,7 @@ function SlashCommands:Handle(input)
 
     if cmd == "" then
         local ok, err = pcall(function()
-            OpenDashboard("triage")
+            OpenDashboard("applications")
         end)
         if not ok then
             SlashError(err)
@@ -339,7 +339,7 @@ function SlashCommands:Handle(input)
     elseif cmd == "config" then
         OpenDashboard("settings")
     elseif cmd == "dashboard" or cmd == "dash" then
-        OpenDashboard("triage")
+        OpenDashboard("applications")
     elseif cmd == "status" then
         CmdStatus()
     elseif cmd == "beacon" or cmd == "campaigns" or cmd == "campagnes" then
@@ -350,9 +350,13 @@ function SlashCommands:Handle(input)
         if store then
             GB.API:Print("Inbox: %d messages", #store:GetMessages())
         end
-        OpenDashboard("triage")
-    elseif cmd == "candidates" or cmd == "candidats" then
-        OpenDashboard("pipeline")
+        local ui = GB.API:GetModuleConfig().ui
+        ui.applicationFilter = "to_handle"
+        OpenDashboard("applications")
+    elseif cmd == "candidates" or cmd == "candidats" or cmd == "applications" or cmd == "candidatures" then
+        local ui = GB.API:GetModuleConfig().ui
+        ui.applicationFilter = "active"
+        OpenDashboard("applications")
     elseif cmd == "tests" or cmd == "test" then
         local ui = GB.API:GetModuleConfig().ui
         ui.diagnosticsOpen = true
@@ -390,7 +394,7 @@ function SlashCommands:Handle(input)
     elseif cmd == "merci" or cmd == "thanks" then
         CmdMerci(rest)
     elseif cmd == "overview" or cmd == "synthese" or cmd == "synthèse" then
-        OpenDashboard("overview")
+        OpenDashboard("applications")
     elseif cmd == "sync" then
         local ui = GB.API:GetModuleConfig().ui
         ui.syncPanelOpen = true

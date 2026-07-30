@@ -25,6 +25,14 @@ local function GetEnrichment()
     return GB.Modules.Candidates and GB.Modules.Candidates.Enrichment
 end
 
+local function GetFields()
+    return GB.Modules.Candidates and GB.Modules.Candidates.Fields
+end
+
+local function GetOwnership()
+    return GB.Modules.Candidates and GB.Modules.Candidates.Ownership
+end
+
 local function MergePersonFields(existing, incoming)
     if not existing or not incoming then
         return
@@ -71,6 +79,17 @@ local function MergePersonFields(existing, incoming)
     end
     if incoming.trial and type(incoming.trial) == "table" then
         existing.trial = incoming.trial
+    end
+    if incoming.source and incoming.source ~= "" and not existing.source then
+        existing.source = incoming.source
+    end
+    local fieldsMod = GetFields()
+    if fieldsMod and incoming.fields then
+        fieldsMod:MergeFields(existing, incoming.fields)
+    end
+    local ownershipMod = GetOwnership()
+    if ownershipMod then
+        ownershipMod:MergeOwner(existing, incoming)
     end
 end
 
@@ -168,7 +187,17 @@ function Store:TouchPerson(fullName, entry)
             rio = {},
             timeline = {},
             referredBy = nil,
+            source = "whisper",
+            owner = nil,
+            ownerSince = nil,
+            nextActionAt = nil,
+            nextActionNote = "",
+            fields = nil,
         }
+        local fieldsMod = GetFields()
+        if fieldsMod then
+            fieldsMod:EnsurePerson(person)
+        end
         people[fullName] = person
         self:AddTimelineEvent(person, "created", config.defaultStatus or "new")
     else
@@ -398,6 +427,12 @@ function Store:SetStatus(key, status, opts)
     opts = opts or {}
     local person = GetStoreData().people[key]
     if person and person.status ~= status then
+        if status == "trial" and not opts.skipSpecCheck then
+            local fieldsMod = GetFields()
+            if fieldsMod and not fieldsMod:CanStartTrial(person) and not opts.force then
+                return false, "need_spec"
+            end
+        end
         local now = time()
         local officer = GetOfficerKey()
         local old = person.status
@@ -427,7 +462,75 @@ function Store:SetStatus(key, status, opts)
         end
         self:AddTimelineEvent(person, "status", detail)
         GB.API:DispatchInternal("GUILDBEACON_CANDIDATE_UPDATED", key, person)
+        return true
     end
+    return false
+end
+
+function Store:CreateManual(key, opts)
+    opts = opts or {}
+    key = strtrim(key or "")
+    if key == "" then
+        return false, "empty"
+    end
+    local name, realm = key, GetRealmName()
+    if Widgets and Widgets.ParseNameRealm then
+        name, realm = Widgets:ParseNameRealm(key)
+    end
+    local data = GetStoreData()
+    if data.people[key] then
+        return false, "exists"
+    end
+    local config = GB.API:GetModuleConfig().candidates
+    local now = time()
+    local person = {
+        key = key,
+        name = name,
+        realm = realm,
+        status = opts.status or config.defaultStatus or "new",
+        firstSeen = now,
+        lastSeen = now,
+        notes = opts.notes or "",
+        tags = {},
+        messageCount = 0,
+        rio = {},
+        timeline = {},
+        referredBy = opts.referredBy,
+        source = opts.source or "manual",
+        owner = opts.owner,
+        ownerSince = opts.owner and now or nil,
+        nextActionAt = nil,
+        nextActionNote = "",
+        fields = nil,
+    }
+    local fieldsMod = GetFields()
+    if fieldsMod then
+        fieldsMod:EnsurePerson(person)
+        if opts.specRole then
+            fieldsMod:Set(person, "specRole", opts.specRole)
+        end
+    end
+    data.people[key] = person
+    self:AddTimelineEvent(person, "created", opts.source or "manual")
+    if opts.owner then
+        self:AddTimelineEvent(person, "owner", opts.owner)
+    end
+    GB.API:DispatchInternal("GUILDBEACON_CANDIDATE_UPDATED", key, person)
+    return true, person
+end
+
+function Store:SetField(key, fieldId, value)
+    local person = GetStoreData().people[key]
+    if not person then
+        return false
+    end
+    local fieldsMod = GetFields()
+    if not fieldsMod or not fieldsMod:Set(person, fieldId, value) then
+        return false
+    end
+    self:AddTimelineEvent(person, "field", fieldId)
+    GB.API:DispatchInternal("GUILDBEACON_CANDIDATE_UPDATED", key, person)
+    return true
 end
 
 function Store:CloseCandidate(key, outcome, reason)

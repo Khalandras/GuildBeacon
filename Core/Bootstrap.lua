@@ -112,5 +112,15 @@ function Bootstrap:OnPlayerLogin()
             GB.Modules.Campaigns.CampaignAccess:NotifyHelperOnLogin()
         end)
     end
+    if ui and not ui.showLegacyModules then
+        for _, modName in ipairs({ "Community", "Sessions", "Brief", "MemberPortal" }) do
+            API:DisableModule(modName)
+        end
+    end
+    if GB.Modules.Candidates and GB.Modules.Candidates.Ownership then
+        C_Timer.After(5, function()
+            GB.Modules.Candidates.Ownership:MaybeRemindFollowUps()
+        end)
+    end
     API:Print(GB.L("TYPE_HELP"))
 end

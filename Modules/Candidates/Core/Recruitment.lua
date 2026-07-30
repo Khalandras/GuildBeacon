@@ -109,6 +109,9 @@ function Recruitment:FormatJourney(person)
     if person.handledBy and person.handledBy ~= "" then
         parts[#parts + 1] = string.format(GB.L("JOURNEY_HANDLER"), person.handledBy)
     end
+    if person.owner and person.owner ~= "" then
+        parts[#parts + 1] = string.format(GB.L("JOURNEY_OWNER"), person.owner)
+    end
     if person.rosterKey then
         parts[#parts + 1] = GB.L("JOURNEY_ON_ROSTER")
     end

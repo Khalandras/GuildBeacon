@@ -22,24 +22,20 @@ local LAYOUT = {
     ROW_POOL = 28,
     PIPE_TOOLBAR_H = 52,
     TRIAGE_TOOLBAR_H = 30,
+    APP_TOOLBAR_H = 54,
+    KPI_BAND_H = 28,
 }
 
 local TAB_HINT_KEYS = {
-    triage = "TAB_HINT_TRIAGE",
-    pipeline = "TAB_HINT_PIPELINE",
+    applications = "TAB_HINT_APPLICATIONS",
     campaigns = "TAB_HINT_CAMPAIGNS",
-    roster = "TAB_HINT_ROSTER",
-    overview = "TAB_HINT_OVERVIEW",
     settings = "TAB_HINT_SETTINGS",
 }
 
-local TAB_IDS = { "triage", "pipeline", "campaigns", "roster", "overview", "settings" }
+local TAB_IDS = { "applications", "campaigns", "settings" }
 local TAB_LABEL_KEYS = {
-    triage = "TAB_TRIAGE",
-    pipeline = "TAB_PIPELINE",
+    applications = "TAB_APPLICATIONS",
     campaigns = "TAB_CAMPAIGNS",
-    roster = "TAB_ROSTER",
-    overview = "TAB_OVERVIEW",
     settings = "TAB_SETTINGS",
 }
 
@@ -65,31 +61,28 @@ local function GetCampaignConfig()
 end
 
 local function NormalizeTab(tab)
-    tab = tab and string.lower(tostring(tab)) or "triage"
-    if tab == "inbox" or tab == "dashboard" or tab == "dash" then
-        return "triage"
+    tab = tab and string.lower(tostring(tab)) or "applications"
+    if tab == "inbox" or tab == "dashboard" or tab == "dash" or tab == "triage" then
+        return "applications"
     end
-    if tab == "candidates" or tab == "candidats" then
-        return "pipeline"
+    if tab == "candidates" or tab == "candidats" or tab == "pipeline" then
+        return "applications"
     end
-    if tab == "config" or tab == "tests" or tab == "test" then
+    if tab == "config" or tab == "tests" or tab == "test" or tab == "sync" then
         return "settings"
     end
     if tab == "beacon" or tab == "campagnes" then
         return "campaigns"
     end
-    if tab == "roster" or tab == "effectif" then
-        return "roster"
-    end
-    if tab == "overview" or tab == "synthese" or tab == "synthèse" then
-        return "overview"
+    if tab == "overview" or tab == "synthese" or tab == "synthèse" or tab == "roster" or tab == "effectif" then
+        return "applications"
     end
     for _, id in ipairs(TAB_IDS) do
         if id == tab then
             return tab
         end
     end
-    return "triage"
+    return "applications"
 end
 
 local function AnchorFill(child, parent, pad)
@@ -169,47 +162,66 @@ function Lite:ApplyLayout()
     AnchorFill(self.fullView, self.body, 0)
 
     local pipeH = 0
-    if self:GetActiveTab() == "pipeline" then
-        pipeH = LAYOUT.PIPE_TOOLBAR_H
-    elseif self:GetActiveTab() == "triage" then
-        pipeH = LAYOUT.TRIAGE_TOOLBAR_H
+    if self:GetActiveTab() == "applications" then
+        pipeH = LAYOUT.KPI_BAND_H + LAYOUT.APP_TOOLBAR_H
+    end
+    if self.kpiBand then
+        self.kpiBand:SetShown(self:GetActiveTab() == "applications" and pipeH > 0)
+        if self:GetActiveTab() == "applications" and pipeH > 0 then
+            self.kpiBand:SetSize(innerW, LAYOUT.KPI_BAND_H)
+            self.kpiBand:ClearAllPoints()
+            self.kpiBand:SetPoint("TOPLEFT", self.splitView, "TOPLEFT", 0, 0)
+            local kpiView = GB.UI.ApplicationsView
+            if kpiView then
+                kpiView:RenderKPIBand(self.kpiBand, {
+                    innerW = innerW,
+                    onNavigate = function(tabId, navOpts)
+                        if navOpts and navOpts.filter then
+                            GetUI().applicationFilter = navOpts.filter
+                        end
+                        Lite:SelectTab(tabId, navOpts)
+                    end,
+                    onRefresh = function()
+                        Lite:RefreshApplicationsList()
+                    end,
+                })
+            end
+        end
+    end
+    if self.applicationsToolbar then
+        self.applicationsToolbar:SetShown(self:GetActiveTab() == "applications" and pipeH > 0)
+        if self:GetActiveTab() == "applications" and pipeH > 0 then
+            self.applicationsToolbar:SetSize(innerW, LAYOUT.APP_TOOLBAR_H)
+            self.applicationsToolbar:ClearAllPoints()
+            self.applicationsToolbar:SetPoint("TOPLEFT", self.splitView, "TOPLEFT", 0, -LAYOUT.KPI_BAND_H)
+            local tb = GB.UI.ApplicationsToolbar
+            if tb and tb.Ensure then
+                tb:Ensure(self.applicationsToolbar, {
+                    innerW = innerW,
+                    onRefresh = function()
+                        Lite:RefreshApplicationsList()
+                    end,
+                    onCreate = function()
+                        local dlg = GB.UI.CreateCandidateDialog
+                        if dlg then
+                            dlg:Show({
+                                onCreated = function(key)
+                                    Lite.selectedKey = key
+                                    GetUI().selectedKey = key
+                                    Lite:Refresh()
+                                end,
+                            })
+                        end
+                    end,
+                })
+            end
+        end
     end
     if self.pipelineToolbar then
-        self.pipelineToolbar:SetShown(self:GetActiveTab() == "pipeline" and pipeH > 0)
-        if self:GetActiveTab() == "pipeline" and pipeH > 0 then
-            self.pipelineToolbar:SetSize(innerW, pipeH)
-            self.pipelineToolbar:ClearAllPoints()
-            self.pipelineToolbar:SetPoint("TOPLEFT", self.splitView, "TOPLEFT", 0, 0)
-            local tb = GB.UI.PipelineToolbar
-            if tb and tb.Ensure then
-                tb:Ensure(self.pipelineToolbar, {
-                    innerW = innerW,
-                    onSearch = function()
-                        Lite:RefreshPipelineList()
-                    end,
-                    onRefresh = function()
-                        Lite:RefreshPipelineList()
-                    end,
-                })
-            end
-        end
+        self.pipelineToolbar:Hide()
     end
     if self.triageToolbar then
-        self.triageToolbar:SetShown(self:GetActiveTab() == "triage" and pipeH > 0)
-        if self:GetActiveTab() == "triage" and pipeH > 0 then
-            self.triageToolbar:SetSize(innerW, pipeH)
-            self.triageToolbar:ClearAllPoints()
-            self.triageToolbar:SetPoint("TOPLEFT", self.splitView, "TOPLEFT", 0, 0)
-            local tb = GB.UI.TriageToolbar
-            if tb and tb.Ensure then
-                tb:Ensure(self.triageToolbar, {
-                    innerW = innerW,
-                    onRefresh = function()
-                        Lite:RefreshTriageList()
-                    end,
-                })
-            end
-        end
+        self.triageToolbar:Hide()
     end
     local paneH = bodyH - pipeH
     local listPad = 4
@@ -277,6 +289,7 @@ function Lite:LayoutDetailBottom(onPipeline)
     if not self.detailBottomDock then
         return 140
     end
+    onPipeline = true
     local dock = self.detailBottomDock
     local pad = 10
     local notesH = 38
@@ -352,17 +365,20 @@ function Lite:LayoutDetailBottom(onPipeline)
     return dockH + 16
 end
 
-function Lite:ApplyDetailScrollLayout(trialOffset, insightOffset)
+function Lite:ApplyDetailScrollLayout(trialOffset, insightOffset, fieldsOffset, ownerOffset)
     trialOffset = trialOffset or 0
     insightOffset = insightOffset or 0
-    local onPipeline = self:GetActiveTab() == "pipeline"
+    fieldsOffset = fieldsOffset or 0
+    ownerOffset = ownerOffset or 0
+    local onPipeline = true
     self:LayoutDetailBottom(onPipeline)
 
     if not self.detailMsgScroll then
         return
     end
+    local topOffset = 88 + trialOffset + insightOffset + fieldsOffset + ownerOffset
     self.detailMsgScroll:ClearAllPoints()
-    self.detailMsgScroll:SetPoint("TOPLEFT", self.detailPanel, "TOPLEFT", 10, -88 - trialOffset - insightOffset)
+    self.detailMsgScroll:SetPoint("TOPLEFT", self.detailPanel, "TOPLEFT", 10, -topOffset)
     if self.selectedKey and self.detailBottomDock and self.detailBottomDock:IsShown() then
         self.detailMsgScroll:SetPoint("BOTTOMRIGHT", self.detailBottomDock, "TOPRIGHT", -2, -10)
     else
@@ -512,6 +528,12 @@ function Lite:EnsureFrame()
     self.triageToolbar = CreateFrame("Frame", nil, self.splitView)
     self.triageToolbar:Hide()
 
+    self.kpiBand = CreateFrame("Frame", nil, self.splitView)
+    self.kpiBand:Hide()
+
+    self.applicationsToolbar = CreateFrame("Frame", nil, self.splitView)
+    self.applicationsToolbar:Hide()
+
     self.fullView = CreateFrame("Frame", nil, self.body)
     widgets:ApplyModernSurface(self.fullView, "bgPrimary", false)
     self.fullView:Hide()
@@ -651,6 +673,16 @@ function Lite:EnsureFrame()
     self.detailTrialBar:SetSize(280, 80)
     self.detailTrialBar:Hide()
 
+    self.detailOwnerBar = CreateFrame("Frame", nil, self.detailPanel)
+    self.detailOwnerBar:SetPoint("TOPLEFT", 14, -52)
+    self.detailOwnerBar:SetSize(280, 52)
+    self.detailOwnerBar:Hide()
+
+    self.detailFieldsBar = CreateFrame("Frame", nil, self.detailPanel)
+    self.detailFieldsBar:SetPoint("TOPLEFT", 14, -108)
+    self.detailFieldsBar:SetSize(280, 120)
+    self.detailFieldsBar:Hide()
+
     self.detailMsgScroll = widgets:CreateScrollArea(self.detailPanel, 300, 200)
     self.detailMsgScroll:SetPoint("TOPLEFT", 10, -88)
     self.detailMsgScroll:SetPoint("BOTTOMRIGHT", -10, 140)
@@ -735,10 +767,8 @@ function Lite:EnsureFrame()
     end, "ghost")
     self.btnTrial:SetPoint("LEFT", self.btnContact, "RIGHT", 4, 0)
 
-    self.btnPipeline = widgets:CreateButton(self.actionBar, 88, 24, GB.L("BTN_GO_CANDIDATES"), function()
-        Lite:OpenPipelineForSelected()
-    end, "ghost")
-    self.btnPipeline:SetPoint("LEFT", self.btnRead, "RIGHT", 4, 0)
+    self.btnPipeline = widgets:CreateButton(self.actionBar, 1, 1, "", nil, "ghost")
+    self.btnPipeline:Hide()
 
     self.btnAccept = widgets:CreateButton(self.actionBarRow2, 72, 24, GB.L("STATUS_ACCEPTED"), function()
         Lite:SetSelectedStatus("accepted")
@@ -766,7 +796,6 @@ function Lite:EnsureFrame()
     widgets:SetTooltip(self.btnReadPipeline, GB.L("BTN_MARK_READ_SHORT"), GB.L("BTN_MARK_READ"))
     widgets:SetTooltip(self.btnContact, GB.L("STATUS_CONTACTED"), GB.L("STATUS_CONTACTED"))
     widgets:SetTooltip(self.btnTrial, GB.L("STATUS_TRIAL"), GB.L("STATUS_TRIAL"))
-    widgets:SetTooltip(self.btnPipeline, GB.L("BTN_GO_CANDIDATES"), GB.L("TIP_PIPELINE"))
     widgets:SetTooltip(self.btnAccept, GB.L("STATUS_ACCEPTED"), GB.L("STATUS_ACCEPTED"))
     widgets:SetTooltip(self.btnClose, GB.L("BTN_CLOSE_CANDIDATE"), GB.L("CLOSE_PROMPT"))
 
@@ -895,17 +924,21 @@ function Lite:SubscribeEvents()
 end
 
 function Lite:GetActiveTab()
-    return self.activeTab or "triage"
+    return self.activeTab or "applications"
 end
 
 function Lite:SelectTab(tabId, opts)
     tabId = NormalizeTab(tabId)
     self.activeTab = tabId
     GetUI().lastTab = tabId
-    if tabId == "triage" then
+    if tabId == "applications" then
         local onboarding = GB.UI.Onboarding
         if onboarding and onboarding.MarkCheck then
             onboarding:MarkCheck("inbox")
+        end
+        if not GetUI().recruitModeSeen then
+            GetUI().recruitModeSeen = true
+            GB.API:Print(GB.L("RECRUIT_MODE_HINT"))
         end
     elseif tabId == "campaigns" then
         local onboarding = GB.UI.Onboarding
@@ -915,6 +948,9 @@ function Lite:SelectTab(tabId, opts)
     end
     if opts and opts.statusFilter ~= nil then
         GetUI().statusFilter = opts.statusFilter
+    end
+    if opts and opts.filter ~= nil then
+        GetUI().applicationFilter = opts.filter
     end
     self:Refresh()
 end
@@ -927,7 +963,7 @@ function Lite:OnKeyDown(key)
         self.frame:Hide()
         return
     end
-    if key == "R" and self.selectedKey and (self:GetActiveTab() == "triage" or self:GetActiveTab() == "pipeline") then
+    if key == "R" and self.selectedKey and self:GetActiveTab() == "applications" then
         if self.detailReplyBox and self.detailReplyBox:HasFocus() then
             self:SendReplyFromCompose()
         else
@@ -953,10 +989,18 @@ end
 
 function Lite:MarkSelectedRead()
     local store = GetStore()
-    if not store or not self.selectedMsgId then
+    if not store or not self.selectedKey then
         return
     end
-    store:MarkMessageRead(self.selectedMsgId)
+    if self.selectedMsgId then
+        store:MarkMessageRead(self.selectedMsgId)
+    else
+        for _, msg in ipairs(store:GetMessages()) do
+            if msg.from == self.selectedKey and not msg.read then
+                store:MarkMessageRead(msg.id)
+            end
+        end
+    end
     self:RefreshList()
     self:RefreshDetail()
     self:UpdateStatusBar()
@@ -1081,7 +1125,11 @@ function Lite:SetSelectedStatus(status)
     if not store or not self.selectedKey then
         return
     end
-    store:SetStatus(self.selectedKey, status)
+    local ok, err = store:SetStatus(self.selectedKey, status)
+    if ok == false and err == "need_spec" then
+        GB.API:Print(GB.L("TRIAL_NEED_SPEC"))
+        return
+    end
     self:Refresh()
 end
 
@@ -1094,7 +1142,7 @@ function Lite:UpdateTabs()
     for tabId, btn in pairs(self.tabButtons or {}) do
         widgets:SetTabSelected(btn, tabId == active)
     end
-    local isSplit = active == "triage" or active == "pipeline"
+    local isSplit = active == "applications"
     self.splitView:SetShown(isSplit)
     self.fullView:SetShown(not isSplit)
 end
@@ -1134,9 +1182,11 @@ function Lite:UpdateStatusBar()
         self.statusStats:SetText(string.format(GB.L("STATUS_COUNTERS"), stats.new or 0, stats.trial or 0, unread))
     end
     local widgets = W()
-    if widgets and self.tabButtons and self.tabButtons.triage then
-        local unread = store and store:GetUnreadCount() or 0
-        widgets:SetTabBadge(self.tabButtons.triage, unread > 0 and unread or nil)
+    if widgets and self.tabButtons and self.tabButtons.applications then
+        local apps = GB.Modules.Candidates and GB.Modules.Candidates.Applications
+        local kpis = apps and apps.GetKPIs and apps:GetKPIs() or {}
+        local badge = (kpis.toHandle or 0) > 0 and kpis.toHandle or nil
+        widgets:SetTabBadge(self.tabButtons.applications, badge)
     end
 end
 
@@ -1154,60 +1204,43 @@ function Lite:PersonHasUnreadMessages(key)
 end
 
 function Lite:CollectListItems()
-    local store = GetStore()
-    if not store then
+    local apps = GB.Modules.Candidates and GB.Modules.Candidates.Applications
+    local ownership = GB.Modules.Candidates and GB.Modules.Candidates.Ownership
+    if not apps then
         return {}
     end
-    if self:GetActiveTab() == "pipeline" then
-        local ui = GetUI()
-        local people = store:GetSortedPeople(ui.statusFilter, ui.searchQuery, ui.sortBy)
-        local items = {}
-        for _, person in ipairs(people) do
-            local sub = person.status or "new"
-            local insightMod = GB.Modules.Candidates and GB.Modules.Candidates.PlayerInsight
-            if insightMod then
-                local insightLine = insightMod:FormatCompact(insightMod:Build(person))
-                if insightLine ~= "" then
-                    sub = insightLine
-                end
-            end
-            local recruitment = GB.Modules.Candidates and GB.Modules.Candidates.Recruitment
-            if recruitment and recruitment.DaysSince then
-                local days = recruitment:DaysSince(person.lastSeen)
-                if days and days > 0 then
-                    sub = sub .. string.format(" · %dd", days)
-                end
-            end
-            items[#items + 1] = {
-                key = person.key or person.name,
-                label = person.key or person.name,
-                sub = sub,
-                person = person,
-            }
-        end
-        return items
-    end
-    local triage = store:GetTriageItems()
+    local ui = GetUI()
+    local raw = apps:GetItems({
+        filter = ui.applicationFilter or "to_handle",
+        search = ui.searchQuery,
+        sort = ui.applicationSort or "priority",
+    })
     local items = {}
-    local triageToolbar = GB.UI.TriageToolbar
-    for _, item in ipairs(triage) do
-        local label = item.key or "?"
-        local sub = ""
-        if item.msg and item.msg.body then
-            sub = (item.msg.body or ""):sub(1, 48)
+    for _, entry in ipairs(raw) do
+        local person = entry.person
+        local sub = person.status or "new"
+        local insightMod = GB.Modules.Candidates and GB.Modules.Candidates.PlayerInsight
+        if insightMod then
+            local insightLine = insightMod:FormatCompact(insightMod:Build(person))
+            if insightLine ~= "" then
+                sub = insightLine
+            end
         end
-        local entry = {
-            key = item.key,
-            msgId = item.msg and item.msg.id,
-            label = label,
+        if ownership then
+            local ownerShort = ownership:GetOwnerShort(person)
+            if ownerShort then
+                sub = sub .. " · " .. ownerShort
+            else
+                sub = sub .. " · " .. GB.L("OWNER_NONE_SHORT")
+            end
+        end
+        items[#items + 1] = {
+            key = entry.key,
+            label = entry.key,
             sub = sub,
-            unread = item.unread,
-            person = item.person or store:GetPerson(item.key),
-            item = item,
+            unread = entry.unread,
+            person = person,
         }
-        if not triageToolbar or triageToolbar:MatchesFilter(entry, store) then
-            items[#items + 1] = entry
-        end
     end
     return items
 end
@@ -1221,16 +1254,16 @@ function Lite:RefreshList()
     self.listItems = self:CollectListItems()
     local count = #self.listItems
     local tab = self:GetActiveTab()
-    local showEmpty = count == 0 and (tab == "triage" or tab == "pipeline")
+    local showEmpty = count == 0 and tab == "applications"
     if self.listEmptyPanel then
         self.listEmptyPanel:SetShown(showEmpty)
         if showEmpty and self.listEmptyText then
-            self.listEmptyText:SetText(tab == "triage" and GB.L("INBOX_EMPTY") or GB.L("CANDIDATES_EMPTY"))
+            self.listEmptyText:SetText(GB.L("APPLICATIONS_EMPTY"))
             if self.listEmptyHint then
-                self.listEmptyHint:SetText(tab == "triage" and GB.L("INBOX_EMPTY_HINT") or GB.L("CANDIDATES_EMPTY_HINT"))
+                self.listEmptyHint:SetText(GB.L("APPLICATIONS_EMPTY_HINT"))
             end
             if self.listEmptyBtn1 then
-                self.listEmptyBtn1:SetShown(tab == "triage")
+                self.listEmptyBtn1:Hide()
             end
         end
     end
@@ -1255,7 +1288,7 @@ function Lite:RefreshList()
                 row.unreadMark:Hide()
             end
             local person = entry.person or store:GetPerson(entry.key)
-            if person and person.status and entry.unread then
+            if person and person.status then
                 row.badge:SetText(widgets:StatusBadgeText(person.status))
             else
                 row.badge:SetText("")
@@ -1376,7 +1409,7 @@ function Lite:RefreshDetail()
     end
 
     self.actionBar:Show()
-    local onPipeline = self:GetActiveTab() == "pipeline"
+    local onPipeline = true
     if self.actionBarRow2 then
         self.actionBarRow2:SetShown(onPipeline)
     end
@@ -1387,10 +1420,10 @@ function Lite:RefreshDetail()
         self.btnTrial:SetShown(onPipeline)
     end
     if self.btnPipeline then
-        self.btnPipeline:SetShown(not onPipeline)
+        self.btnPipeline:Hide()
     end
     if self.btnRead then
-        self.btnRead:SetShown(not onPipeline)
+        self.btnRead:Hide()
     end
     if self.btnReadPipeline then
         self.btnReadPipeline:SetShown(onPipeline)
@@ -1419,14 +1452,7 @@ function Lite:RefreshDetail()
 
     if widgets and person then
         local showStatus = person.status or "new"
-        if self:GetActiveTab() == "triage" and not self:PersonHasUnreadMessages(self.selectedKey) then
-            showStatus = nil
-        end
-        if showStatus then
-            self.detailStatus:SetText(widgets:StatusBadgeText(showStatus))
-        else
-            self.detailStatus:SetText("")
-        end
+        self.detailStatus:SetText(widgets:StatusBadgeText(showStatus))
     elseif person then
         self.detailStatus:SetText(person.status or "new")
     else
@@ -1451,6 +1477,8 @@ function Lite:RefreshDetail()
     end
 
     local insightOffset = 0
+    local ownerOffset = 0
+    local fieldsOffset = 0
     local insightMod = GB.Modules.Candidates and GB.Modules.Candidates.PlayerInsight
     if person and insightMod then
         if self._insightFetchKey ~= self.selectedKey then
@@ -1465,33 +1493,54 @@ function Lite:RefreshDetail()
         self._insightFetchKey = nil
     end
     if person and insightMod and self.detailInsightBar then
-        local onTriage = self:GetActiveTab() == "triage"
-        if onTriage then
-            local insight = insightMod:Build(person)
-            local insightLine = insightMod:FormatCompact(insight)
-            if insightLine ~= "" then
-                self.detailMeta:SetText((self.detailMeta:GetText() or "") .. "\n" .. insightLine)
-            end
-            self.detailInsightBar:Hide()
+        local insightH = insightMod:RenderCard(self.detailInsightBar, person, {
+            innerW = (self.layout and self.layout.detailW or 300) - 28,
+            onRefresh = function()
+                Lite:RefreshDetail()
+            end,
+        })
+        if insightH > 4 then
+            self.detailInsightBar:SetHeight(insightH)
+            self.detailInsightBar:Show()
+            insightOffset = insightH + 8
+            self.detailThreadLabel:ClearAllPoints()
+            self.detailThreadLabel:SetPoint("TOPLEFT", 14, -58 - insightOffset)
         else
-            local insightH = insightMod:RenderCard(self.detailInsightBar, person, {
-                innerW = (self.layout and self.layout.detailW or 300) - 28,
-                onRefresh = function()
-                    Lite:RefreshDetail()
-                end,
-            })
-            if insightH > 4 then
-                self.detailInsightBar:SetHeight(insightH)
-                self.detailInsightBar:Show()
-                insightOffset = insightH + 8
-                self.detailThreadLabel:ClearAllPoints()
-                self.detailThreadLabel:SetPoint("TOPLEFT", 14, -58 - insightOffset)
-            else
-                self.detailInsightBar:Hide()
-            end
+            self.detailInsightBar:Hide()
         end
     elseif self.detailInsightBar then
         self.detailInsightBar:Hide()
+    end
+
+    local ownerBar = GB.UI.OwnershipBar
+    if ownerBar and self.detailOwnerBar then
+        local ownerH = ownerBar:Render(self.detailOwnerBar, self.selectedKey, (self.layout and self.layout.detailW or 300) - 28, function()
+            Lite:RefreshDetail()
+            Lite:RefreshList()
+        end)
+        if ownerH > 0 then
+            self.detailOwnerBar:SetHeight(ownerH)
+            self.detailOwnerBar:ClearAllPoints()
+            self.detailOwnerBar:SetPoint("TOPLEFT", 14, -52 - insightOffset)
+            self.detailOwnerBar:Show()
+            ownerOffset = ownerH + 6
+        else
+            ownerBar:Hide(self.detailOwnerBar)
+        end
+    end
+
+    local fieldsUI = GB.UI.CandidateFields
+    if fieldsUI and self.detailFieldsBar then
+        local fieldsH = fieldsUI:Render(self.detailFieldsBar, self.selectedKey, (self.layout and self.layout.detailW or 300) - 28, function()
+            Lite:RefreshDetail()
+        end)
+        if fieldsH > 0 then
+            self.detailFieldsBar:SetHeight(fieldsH)
+            self.detailFieldsBar:ClearAllPoints()
+            self.detailFieldsBar:SetPoint("TOPLEFT", 14, -52 - insightOffset - ownerOffset)
+            self.detailFieldsBar:Show()
+            fieldsOffset = fieldsH + 6
+        end
     end
 
     local ambassador = GB.Modules.Candidates.Ambassador
@@ -1527,7 +1576,7 @@ function Lite:RefreshDetail()
     elseif self.detailTrialBar then
         self.detailTrialBar:Hide()
     end
-    self:ApplyDetailScrollLayout(trialOffset, insightOffset)
+    self:ApplyDetailScrollLayout(trialOffset, insightOffset, fieldsOffset, ownerOffset)
 
     local body = self:BuildDetailBody(person, messages)
     local threadView = GB.UI.DetailThread
@@ -1748,24 +1797,22 @@ function Lite:RenderSettings()
     end
 end
 
-function Lite:RefreshTriageList()
+function Lite:RefreshApplicationsList()
     self:RefreshList()
-    local tb = GB.UI.TriageToolbar
-    if tb and tb.UpdateStates and self.triageToolbar then
+    local tb = GB.UI.ApplicationsToolbar
+    if tb and tb.UpdateStates and self.applicationsToolbar then
         local fw = self.frame and self.frame:GetWidth() or 720
-        tb:UpdateStates(self.triageToolbar, { innerW = fw - LAYOUT.PAD * 2 })
+        tb:UpdateStates(self.applicationsToolbar, { innerW = fw - LAYOUT.PAD * 2 })
     end
     self:RefreshDetail()
 end
 
+function Lite:RefreshTriageList()
+    self:RefreshApplicationsList()
+end
+
 function Lite:RefreshPipelineList()
-    self:RefreshList()
-    local tb = GB.UI.PipelineToolbar
-    if tb and tb.UpdateStates and self.pipelineToolbar then
-        local fw = self.frame and self.frame:GetWidth() or 720
-        tb:UpdateStates(self.pipelineToolbar, { innerW = fw - LAYOUT.PAD * 2 })
-    end
-    self:RefreshDetail()
+    self:RefreshApplicationsList()
 end
 
 function Lite:Refresh()
@@ -1777,22 +1824,14 @@ function Lite:Refresh()
     self:UpdateStatusBar()
     if self:GetActiveTab() == "campaigns" then
         self:RenderCampaigns()
-    elseif self:GetActiveTab() == "roster" then
-        self:RenderRoster()
-    elseif self:GetActiveTab() == "overview" then
-        self:RenderOverview()
     elseif self:GetActiveTab() == "settings" then
         self:RenderSettings()
     else
-        if self:GetActiveTab() == "triage" then
-            local onboarding = GB.UI.Onboarding
-            if onboarding and onboarding.MarkCheck then
-                onboarding:MarkCheck("inbox")
-            end
-            self:RefreshTriageList()
-        else
-            self:RefreshList()
+        local onboarding = GB.UI.Onboarding
+        if onboarding and onboarding.MarkCheck then
+            onboarding:MarkCheck("inbox")
         end
+        self:RefreshApplicationsList()
         if not self.selectedKey and self.listItems[1] then
             self.selectedKey = self.listItems[1].key
             GetUI().selectedKey = self.selectedKey
