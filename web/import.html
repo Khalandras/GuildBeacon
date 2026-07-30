@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GuildBeacon — Import</title>
+  <style>
+    :root {
+      --gold: #d4af37;
+      --wine: #8c2a3a;
+      --bg: #1a1418;
+      --surface: #241c22;
+      --muted: #9a8f94;
+      --text: #e8e0e4;
+      --ok: #5a9a6a;
+      --err: #c45a5a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+    h1 { font-size: 1.5rem; font-weight: 600; margin: 0 0 0.25rem; }
+    h1 span.g { color: var(--gold); }
+    h1 span.b { color: var(--wine); }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 1.5rem; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.35rem; }
+    textarea {
+      width: 100%;
+      min-height: 220px;
+      padding: 0.75rem;
+      border: 1px solid #3a3038;
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      font-family: ui-monospace, monospace;
+      font-size: 0.8rem;
+      resize: vertical;
+    }
+    textarea:focus { outline: 2px solid var(--wine); border-color: var(--wine); }
+    .actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1rem; }
+    button, .btn {
+      padding: 0.55rem 1.1rem;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-block;
+    }
+    .primary { background: var(--wine); color: #fff; }
+    .primary:hover { filter: brightness(1.1); }
+    .ghost { background: transparent; color: var(--gold); border: 1px solid #4a4048; }
+    .ghost:hover { border-color: var(--gold); }
+    #status { margin-top: 1rem; padding: 0.75rem 1rem; border-radius: 6px; font-size: 0.9rem; display: none; }
+    #status.ok { display: block; background: rgba(90,154,106,0.15); border: 1px solid var(--ok); color: #a8d4b0; }
+    #status.err { display: block; background: rgba(196,90,90,0.12); border: 1px solid var(--err); color: #e8a0a0; }
+    .meta { margin-top: 1rem; font-size: 0.85rem; color: var(--muted); }
+    .meta strong { color: var(--gold); }
+    footer { margin-top: 2.5rem; font-size: 0.8rem; color: var(--muted); }
+    footer a { color: var(--gold); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1><span class="g">Guild</span><span class="b">Beacon</span> — Import</h1>
+    <p class="sub">Collez l'export JSON depuis WoW (<code>/gb export</code> ou Réglages › Sync).</p>
+
+    <label for="json">Export JSON</label>
+    <textarea id="json" placeholder='{"schemaVersion":3,"guildKey":"...","data":{...}}'></textarea>
+
+    <div class="actions">
+      <button type="button" class="primary" id="importBtn">Valider et importer</button>
+      <a href="app.html" class="btn ghost" id="dashLink" style="opacity:0.5;pointer-events:none">Ouvrir le dashboard →</a>
+    </div>
+
+    <div id="status"></div>
+    <div class="meta" id="meta"></div>
+
+    <footer>
+      Données stockées localement dans ce navigateur uniquement. ·
+      <a href="app.html">Dashboard local</a> ·
+      <a href="https://khalandras.eu/guildbeacon/import" target="_blank" rel="noopener">khalandras.eu/import</a>
+    </footer>
+  </div>
+  <script>
+    const STORAGE_KEY = "guildbeacon_snapshot_v1";
+
+    function parsePayload(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) throw new Error("JSON vide.");
+      return JSON.parse(trimmed);
+    }
+
+    function validate(payload) {
+      if (!payload || typeof payload !== "object") throw new Error("Format invalide.");
+      const data = payload.data || payload;
+      if (!data.candidateStore && !data.roster) {
+        throw new Error("Export incomplet : candidateStore ou roster attendu.");
+      }
+      return payload;
+    }
+
+    function summarize(payload) {
+      const data = payload.data || payload;
+      const people = data.candidateStore?.people || {};
+      const count = Object.keys(people).length;
+      const roster = data.roster?.members || {};
+      const rosterCount = Object.keys(roster).length;
+      return {
+        schema: payload.schemaVersion || "?",
+        guild: payload.guildKey || "—",
+        version: payload.addonVersion || "—",
+        candidates: count,
+        roster: rosterCount,
+        exportedAt: payload.exportedAt
+          ? new Date(payload.exportedAt * 1000).toLocaleString()
+          : "—",
+      };
+    }
+
+    const statusEl = document.getElementById("status");
+    const metaEl = document.getElementById("meta");
+    const dashLink = document.getElementById("dashLink");
+
+    function setStatus(ok, msg) {
+      statusEl.className = ok ? "ok" : "err";
+      statusEl.textContent = msg;
+    }
+
+    document.getElementById("importBtn").addEventListener("click", () => {
+      try {
+        const payload = validate(parsePayload(document.getElementById("json").value));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        const s = summarize(payload);
+        setStatus(true, `Import réussi — ${s.candidates} candidat(s), ${s.roster} membre(s) roster.`);
+        metaEl.innerHTML =
+          `Schéma <strong>v${s.schema}</strong> · Guilde <strong>${s.guild}</strong> · Addon <strong>${s.version}</strong><br>` +
+          `Exporté le ${s.exportedAt}`;
+        dashLink.style.opacity = "1";
+        dashLink.style.pointerEvents = "auto";
+      } catch (e) {
+        setStatus(false, e.message || "Erreur de parsing JSON.");
+        metaEl.textContent = "";
+      }
+    });
+
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      try {
+        const payload = JSON.parse(saved);
+        document.getElementById("json").value = JSON.stringify(payload, null, 2);
+        const s = summarize(payload);
+        setStatus(true, `Données en cache — ${s.candidates} candidat(s), ${s.roster} membre(s).`);
+        metaEl.innerHTML = `Guilde <strong>${s.guild}</strong> · schéma v${s.schema}`;
+        dashLink.style.opacity = "1";
+        dashLink.style.pointerEvents = "auto";
+      } catch (_) { /* ignore */ }
+    }
+  </script>
+</body>
+</html>

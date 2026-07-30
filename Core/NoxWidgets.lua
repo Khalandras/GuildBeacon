@@ -1,4 +1,4 @@
---- GB-WIDGETS-BUILD 20260629F
+--- GB-WIDGETS-BUILD 20260630B
 --- Nox design system for GuildBeacon (no BackdropTemplate).
 
 local GB = GuildBeacon
@@ -7,7 +7,13 @@ local WHITE_TEX = "Interface\\Buttons\\WHITE8X8"
 local Widgets = {}
 GB.UI = GB.UI or {}
 GB.UI.Widgets = Widgets
-GB.WIDGETS_BUILD = "20260629F"
+GB.WIDGETS_BUILD = "20260624H"
+
+local DASHBOARD_FRAME_NAMES = {
+    "GuildBeaconDashboard",
+    "GuildBeaconOfficerUI",
+    "GuildBeaconDashboardLite",
+}
 
 local function Hex(hex)
     hex = (hex or ""):gsub("#", "")
@@ -148,7 +154,7 @@ Widgets.TOKENS = {
     wineHover = ColorToken("8b2550"),
     textPrimary = ColorToken("f2f0f5"),
     textSecondary = ColorToken("a89cb8"),
-    textMuted = ColorToken("6b6178"),
+    textMuted = ColorToken("7a7088"),
     border = ColorToken("3a3248"),
     borderHair = ColorToken("d4af37", 0.18),
     success = ColorToken("45c4b0"),
@@ -165,6 +171,190 @@ Widgets.STATUS_COLORS = {
     rejected = ColorToken("c45c5c"),
     archived = ColorToken("6b6178"),
 }
+
+function Widgets:ApplyTheme(themeName)
+    if not themeName then
+        local ui = GB.API and GB.API.GetModuleConfig and GB.API:GetModuleConfig().ui
+        themeName = ui and ui.theme or "default"
+    end
+    self._theme = themeName
+    local phosphorHex = (themeName == "nox") and "b794f6" or "8c2a3a"
+    self.TOKENS.phosphor = ColorToken(phosphorHex)
+end
+
+Widgets:ApplyTheme("default")
+
+Widgets.SPACING = {
+    xs = 4,
+    sm = 8,
+    md = 12,
+    lg = 16,
+    xl = 24,
+}
+
+function Widgets:ClearFrameChildren(frame)
+    if not frame then
+        return
+    end
+    local children = { frame:GetChildren() }
+    for _, child in ipairs(children) do
+        child:Hide()
+        child:SetParent(nil)
+    end
+end
+
+--- Elevated panel (shadcn-like card).
+function Widgets:CreateCard(parent, opts)
+    opts = opts or {}
+    local card = CreateFrame("Frame", nil, parent)
+    card:SetClipsChildren(true)
+    self:ApplyModernSurface(card, opts.surface or "bgElevated", false)
+    self:ApplyFrameOutline(card, opts.outlineAlpha or 0.28)
+
+    local accent = card:CreateTexture(nil, "ARTWORK", nil, 2)
+    accent:SetWidth(2)
+    accent:SetPoint("TOPLEFT", 0, -1)
+    accent:SetPoint("BOTTOMLEFT", 0, 1)
+    SetTexColor(accent, Token(opts.accentToken or "phosphor"))
+    if accent.SetAlpha then
+        accent:SetAlpha(opts.accentAlpha or 0.5)
+    end
+    card.gbAccentBar = accent
+
+    local pad = self.SPACING.md
+    local headerH = 0
+    if opts.title and opts.title ~= "" then
+        card.title = self:CreateSectionFontString(card)
+        card.title:SetPoint("TOPLEFT", pad + 4, -self.SPACING.sm)
+        card.title:SetText(opts.title)
+        headerH = 24
+    else
+        headerH = self.SPACING.sm
+    end
+
+    card.body = CreateFrame("Frame", nil, card)
+    card.body:SetPoint("TOPLEFT", pad, -(headerH + self.SPACING.xs))
+    card.body:SetPoint("BOTTOMRIGHT", -pad, self.SPACING.sm)
+    card.headerH = headerH
+
+    function card:SetContentHeight(bodyH)
+        bodyH = bodyH or 0
+        local h = card.headerH + Widgets.SPACING.xs + bodyH + Widgets.SPACING.sm + Widgets.SPACING.sm
+        card:SetHeight(h)
+        return h
+    end
+
+    return card
+end
+
+--- Compact metric chip (label + value).
+function Widgets:CreateStatChip(parent, label, value, opts)
+    opts = opts or {}
+    local chip = CreateFrame("Frame", nil, parent)
+    local padH, padV = 8, 5
+
+    chip.bg = chip:CreateTexture(nil, "BACKGROUND")
+    chip.bg:SetAllPoints()
+    SetTexColor(chip.bg, Token(opts.bg or "bgSurface"))
+    self:ApplyFrameOutline(chip, 0.2)
+
+    chip.label = self:CreateMutedFontString(chip)
+    chip.label:SetPoint("TOPLEFT", padH, -padV)
+    do
+        local font, _, flags = chip.label:GetFont()
+        chip.label:SetFont(font, 9, flags or "")
+    end
+    chip.label:SetText(label or "")
+
+    chip.value = self:CreateBodyFontString(chip)
+    chip.value:SetPoint("TOPLEFT", chip.label, "BOTTOMLEFT", 0, -1)
+    do
+        local font, _, flags = chip.value:GetFont()
+        chip.value:SetFont(font, 12, flags or "")
+    end
+    if opts.r and opts.g and opts.b then
+        chip.value:SetTextColor(opts.r, opts.g, opts.b)
+    elseif opts.token then
+        SetTextColor(chip.value, Token(opts.token))
+    end
+    chip.value:SetText(value or "—")
+
+    local w = math.max(chip.label:GetStringWidth() or 0, chip.value:GetStringWidth() or 0) + padH * 2
+    local h = padV * 2 + 10 + 14
+    chip:SetSize(math.max(opts.minW or 52, w), h)
+    return chip
+end
+
+--- Flow layout for stat chips (wraps to next row).
+function Widgets:LayoutStatGrid(parent, metrics, innerW)
+    if not parent or not metrics then
+        return 0
+    end
+    innerW = innerW or 260
+    local gap = 6
+    local x, y = 0, 0
+    local rowH = 0
+    for _, m in ipairs(metrics) do
+        local chip = self:CreateStatChip(parent, m.label, m.value, m.opts)
+        if x > 0 and (x + chip:GetWidth()) > innerW then
+            x = 0
+            y = y - rowH - gap
+            rowH = 0
+        end
+        chip:SetPoint("TOPLEFT", x, y)
+        x = x + chip:GetWidth() + gap
+        rowH = math.max(rowH, chip:GetHeight())
+    end
+    return math.abs(y) + rowH
+end
+
+function Widgets:ApplySectionDivider(parent, offsetY, inset)
+    if not parent then
+        return nil
+    end
+    inset = inset or self.SPACING.md
+    offsetY = offsetY or 0
+    local key = "gbSectionRule_" .. tostring(offsetY)
+    if parent[key] then
+        return parent[key]
+    end
+    local line = parent:CreateTexture(nil, "ARTWORK")
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", inset, offsetY)
+    line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -inset, offsetY)
+    SetTexColor(line, Token("border"))
+    if line.SetAlpha then
+        line:SetAlpha(0.55)
+    end
+    parent[key] = line
+    return line
+end
+
+function Widgets:ApplyDetailPanel(frame)
+    if not frame then
+        return
+    end
+    self:ApplyModernSurface(frame, "bgElevated", false)
+    self:ApplyFrameOutline(frame, 0.32)
+end
+
+function Widgets:ApplyListPane(frame)
+    if not frame then
+        return
+    end
+    self:ApplyModernSurface(frame, "bgSecondary", false)
+    if frame.gbListInset then
+        return
+    end
+    local inset = frame:CreateTexture(nil, "BACKGROUND", nil, -1)
+    inset:SetPoint("TOPLEFT", 6, -6)
+    inset:SetPoint("BOTTOMRIGHT", -6, 6)
+    SetTexColor(inset, Token("bgPrimary"))
+    if inset.SetAlpha then
+        inset:SetAlpha(0.35)
+    end
+    frame.gbListInset = inset
+end
 
 function Widgets:RGB(name)
     return Token(name)
@@ -401,7 +591,8 @@ function Widgets:CreateGoldFontString(parent, size)
     local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     SetTextColor(fs, Token("gold"))
     if size then
-        fs:SetFont(fs:GetFont(), size)
+        local font, _, fontFlags = fs:GetFont()
+        fs:SetFont(font, size, fontFlags or "")
     end
     return fs
 end
@@ -452,17 +643,139 @@ function Widgets:StyleEditBox(box)
         SetTexColor(box.Middle, Token("bgPrimary"))
     else
         SolidBg(box, Token("bgPrimary"))
+        self:ApplyFrameOutline(box, 0.35)
     end
     SetTextColor(box, Token("textPrimary"))
     if box.SetTextInsets then
         box:SetTextInsets(6, 6, 4, 4)
     end
     if box.SetFont then
-        local font, fontSize = GameFontHighlightSmall:GetFont()
+        local font, fontSize, fontFlags = GameFontHighlightSmall:GetFont()
         if font then
-            box:SetFont(font, fontSize or 12)
+            box:SetFont(font, fontSize or 12, fontFlags or "")
         end
     end
+    if not box.gbFocusBound then
+        box.gbFocusBound = true
+        box:HookScript("OnEditFocusGained", function(self)
+            if self.Middle then
+                SetTexColor(self.Middle, Token("bgSurface"))
+            end
+            Widgets:ApplyFrameOutline(self, 0.75)
+        end)
+        box:HookScript("OnEditFocusLost", function(self)
+            if self.Middle then
+                SetTexColor(self.Middle, Token("bgPrimary"))
+            end
+            Widgets:ApplyFrameOutline(self, 0.35)
+        end)
+    end
+end
+
+function Widgets:CreateEditBox(parent, width, height)
+    local box = CreateFrame("EditBox", nil, parent)
+    box:SetSize(width or 48, height or 22)
+    box:SetAutoFocus(false)
+    self:StyleEditBox(box)
+    box:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    return box
+end
+
+function Widgets:CreateMultilineEditBox(parent, width, height)
+    local box = CreateFrame("EditBox", nil, parent)
+    box:SetSize(width or 200, height or 80)
+    box:SetAutoFocus(false)
+    if box.SetMultiLine then
+        box:SetMultiLine(true)
+    end
+    if box.SetMaxLetters then
+        box:SetMaxLetters(500)
+    end
+    self:StyleEditBox(box)
+    if box.SetTextInsets then
+        box:SetTextInsets(6, 6, 6, 6)
+    end
+    box:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    return box
+end
+
+function Widgets:CreateCheckbox(parent, label, checked, onToggle, widthOrOpts)
+    local BOX = 14
+    local width
+    if type(widthOrOpts) == "number" then
+        width = widthOrOpts
+    elseif type(widthOrOpts) == "table" then
+        width = widthOrOpts.width
+    end
+
+    local row = CreateFrame("Button", nil, parent)
+    row:SetHeight(20)
+    row:EnableMouse(true)
+    row:RegisterForClicks("LeftButtonUp")
+
+    local box = CreateFrame("Frame", nil, row)
+    box:SetSize(BOX, BOX)
+    box:SetPoint("LEFT", 0, 0)
+
+    local bg = box:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    SetTexColor(bg, Token("bgPrimary"))
+    self:ApplyFrameOutline(box, 0.45)
+    box.bg = bg
+
+    local mark = box:CreateTexture(nil, "ARTWORK")
+    mark:SetSize(6, 6)
+    mark:SetPoint("CENTER")
+    SetTexColor(mark, Token("phosphor"))
+    box.mark = mark
+
+    local function setVisual(on)
+        mark:SetShown(on)
+        if on then
+            SetTexColor(bg, Token("bgSurface"))
+        else
+            SetTexColor(bg, Token("bgPrimary"))
+        end
+    end
+
+    row.SetChecked = function(self, state)
+        self.checked = state and true or false
+        setVisual(self.checked)
+    end
+    row.GetChecked = function(self)
+        return self.checked and true or false
+    end
+
+    row.label = self:CreateBodyFontString(row)
+    row.label:SetPoint("LEFT", box, "RIGHT", 8, 0)
+    row.label:SetText(label or "")
+    if width then
+        row:SetWidth(width)
+        row.label:SetWidth(math.max(20, width - BOX - 8))
+    else
+        local textW = (row.label:GetStringWidth() or 0) + BOX + 12
+        row:SetWidth(math.max(140, textW))
+    end
+
+    row:SetScript("OnClick", function()
+        row:SetChecked(not row:GetChecked())
+        if onToggle then
+            onToggle(row:GetChecked())
+        end
+    end)
+    row:SetScript("OnEnter", function()
+        SetTexColor(bg, Token("bgHover"))
+    end)
+    row:SetScript("OnLeave", function()
+        setVisual(row:GetChecked())
+    end)
+
+    row:SetChecked(checked)
+    return row
 end
 
 function Widgets:StyleButton(btn, variant)
@@ -492,9 +805,36 @@ function Widgets:StyleButton(btn, variant)
     btn.variant = variant
 end
 
+local function ApplyButtonHover(btn)
+    if not btn or btn.gbHoverBound then
+        return
+    end
+    btn.gbHoverBound = true
+    local widgets = Widgets
+    btn:SetScript("OnEnter", function(self)
+        if self.variant == "ghost" or self.variant == "secondary" then
+            SetTexColor(self.bg, Token("bgHover"))
+            if self.border and self.border.Show then
+                self.border:Show()
+                SetTexColor(self.border, Token("phosphor"))
+                if self.border.SetAlpha then
+                    self.border:SetAlpha(0.35)
+                end
+            end
+        elseif self.variant == "primary" then
+            SetTexColor(self.bg, Token("wineHover"))
+        end
+    end)
+    btn:SetScript("OnLeave", function(self)
+        widgets:StyleButton(self, self.variant)
+    end)
+end
+
 function Widgets:CreateButton(parent, width, height, label, onClick, variant)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetSize(width or 96, height or 28)
+    btn:EnableMouse(true)
+    btn:RegisterForClicks("LeftButtonUp")
     btn.bg = btn:CreateTexture(nil, "BACKGROUND")
     btn.bg:SetAllPoints()
     btn.border = btn:CreateTexture(nil, "BORDER")
@@ -504,17 +844,41 @@ function Widgets:CreateButton(parent, width, height, label, onClick, variant)
     btn.text:SetPoint("CENTER")
     btn.text:SetText(label or "")
     self:StyleButton(btn, variant)
+    ApplyButtonHover(btn)
     if onClick then
         btn:SetScript("OnClick", onClick)
     end
     return btn
 end
 
+function Widgets:CreateTagPill(parent, label, onRemove)
+    local text = label or ""
+    local w = math.max(44, (#text * 6) + 16)
+    local pill = CreateFrame("Button", nil, parent)
+    pill:SetSize(w, 20)
+    self:ApplyInsetBackdrop(pill)
+    pill.label = self:CreateBodyFontString(pill)
+    pill.label:SetPoint("CENTER", 0, 0)
+    pill.label:SetText(text)
+    pill:SetScript("OnClick", function()
+        if onRemove then
+            onRemove(pill, text)
+        end
+    end)
+    self:SetTooltip(pill, text, GB.L("TIP_TAG_REMOVE"))
+    return pill
+end
+
 function Widgets:SetTooltip(widget, title, body)
     if not widget then
         return
     end
-    widget:SetScript("OnEnter", function(self)
+    local prevEnter = widget:GetScript("OnEnter")
+    local prevLeave = widget:GetScript("OnLeave")
+    widget:SetScript("OnEnter", function(self, ...)
+        if prevEnter then
+            prevEnter(self, ...)
+        end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if body then
             GameTooltip:SetText(title or "", 0.95, 0.93, 0.98)
@@ -524,17 +888,22 @@ function Widgets:SetTooltip(widget, title, body)
         end
         GameTooltip:Show()
     end)
-    widget:SetScript("OnLeave", function()
+    widget:SetScript("OnLeave", function(self, ...)
         GameTooltip:Hide()
+        if prevLeave then
+            prevLeave(self, ...)
+        end
     end)
 end
 
 function Widgets:EnableDrag(handle, mover, onStop)
-    if not handle then
+    if not handle or not handle.RegisterForDrag then
         return
     end
     mover = mover or handle
-    mover:SetMovable(true)
+    if mover.SetMovable then
+        mover:SetMovable(true)
+    end
     handle:EnableMouse(true)
     handle:RegisterForDrag("LeftButton")
     handle:SetScript("OnDragStart", function()
@@ -548,40 +917,24 @@ function Widgets:EnableDrag(handle, mover, onStop)
     end)
 end
 
-function Widgets:CreateCheckbox(parent, label, checked, onToggle)
-    local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-    local text = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    text:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-    text:SetText(label or "")
-    SetTextColor(text, Token("textPrimary"))
-    cb.label = text
-    cb:SetChecked(checked and true or false)
-    cb:SetScript("OnClick", function(self)
-        if onToggle then
-            onToggle(self:GetChecked())
-        end
-    end)
-    return cb
-end
-
 function Widgets:CreateTabButton(parent, label, onClick)
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetHeight(36)
+    btn:SetHeight(34)
     btn:SetWidth(80)
     btn.bg = btn:CreateTexture(nil, "BACKGROUND")
-    btn.bg:SetPoint("TOPLEFT", 6, -6)
-    btn.bg:SetPoint("BOTTOMRIGHT", -6, 6)
+    btn.bg:SetPoint("TOPLEFT", 4, -4)
+    btn.bg:SetPoint("BOTTOMRIGHT", -4, 4)
     SetTexColor(btn.bg, 0, 0, 0, 0)
     btn.underline = btn:CreateTexture(nil, "ARTWORK")
     btn.underline:SetHeight(2)
-    btn.underline:SetPoint("BOTTOMLEFT", 8, 2)
-    btn.underline:SetPoint("BOTTOMRIGHT", -8, 2)
+    btn.underline:SetPoint("BOTTOMLEFT", 6, 3)
+    btn.underline:SetPoint("BOTTOMRIGHT", -6, 3)
     SetTexColor(btn.underline, Token("phosphor"))
     if btn.underline.SetAlpha then
         btn.underline:SetAlpha(0)
     end
     btn.text = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    btn.text:SetPoint("CENTER", 0, 2)
+    btn.text:SetPoint("CENTER", 0, 1)
     btn.text:SetText(label)
     SetTextColor(btn.text, Token("textMuted"))
     btn.badge = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -589,18 +942,32 @@ function Widgets:CreateTabButton(parent, label, onClick)
     SetTextColor(btn.badge, Token("gold"))
     btn.badge:Hide()
     btn:SetScript("OnClick", onClick)
+    btn:SetScript("OnEnter", function(self)
+        if not self.selected then
+            SetTextColor(self.text, Token("textSecondary"))
+            if self.underline.SetAlpha then
+                self.underline:SetAlpha(0.35)
+            end
+        end
+    end)
+    btn:SetScript("OnLeave", function(self)
+        Widgets:SetTabSelected(self, self.selected)
+    end)
     return btn
 end
 
 function Widgets:SetTabSelected(btn, selected)
     btn.selected = selected
     if selected then
-        SetTextColor(btn.text, Token("textPrimary"))
+        SetTextColor(btn.text, Token("gold"))
         SetTexColor(btn.underline, Token("gold"))
         if btn.underline.SetAlpha then
-            btn.underline:SetAlpha(0.95)
+            btn.underline:SetAlpha(0.9)
         end
         SetTexColor(btn.bg, Token("bgSurface"))
+        if btn.bg.SetAlpha then
+            btn.bg:SetAlpha(0.85)
+        end
     else
         SetTextColor(btn.text, Token("textMuted"))
         SetTexColor(btn.underline, Token("phosphor"))
@@ -692,28 +1059,65 @@ function Widgets:CreateScrollArea(parent, width, height)
     return scroll
 end
 
-function Widgets:PurgeLegacyDashboardFrames()
-    for _, name in ipairs({ "GuildBeaconDashboard", "GuildBeaconOfficerUI" }) do
-        local frame = _G[name]
-        if frame then
-            frame:Hide()
-            if frame.StopMovingOrSizing then
-                frame:StopMovingOrSizing()
-            end
-            if frame.GetChildren then
-                for _, child in ipairs({ frame:GetChildren() }) do
-                    child:SetParent(nil)
+function Widgets:HideCompetitorDashboardFrames(keepName)
+    for _, name in ipairs(DASHBOARD_FRAME_NAMES) do
+        if name ~= keepName then
+            local frame = _G[name]
+            if frame and frame.Hide then
+                frame:Hide()
+                if frame.StopMovingOrSizing then
+                    frame:StopMovingOrSizing()
                 end
             end
-            if frame.GetRegions then
-                for _, region in ipairs({ frame:GetRegions() }) do
-                    if region.SetParent then
-                        region:SetParent(nil)
-                    end
-                end
-            end
-            frame:SetParent(nil)
         end
+    end
+end
+
+function Widgets:HideAllDashboardFrames()
+    self:HideCompetitorDashboardFrames(nil)
+end
+
+local function ClearDashboardUIModuleRefs(name)
+    local ui = GB.UI
+    if not ui or not name then
+        return
+    end
+    if name == "GuildBeaconDashboardLite" and ui.DashboardLite and ui.DashboardLite.ClearRefs then
+        ui.DashboardLite:ClearRefs()
+    elseif (name == "GuildBeaconOfficerUI" or name == "GuildBeaconDashboard")
+        and ui.Dashboard and ui.Dashboard.ClearFrameRefs then
+        ui.Dashboard:ClearFrameRefs()
+    end
+end
+
+function Widgets:ReleaseNamedDashboardFrame(name)
+    local frame = name and _G[name]
+    if not frame then
+        ClearDashboardUIModuleRefs(name)
+        return
+    end
+    ClearDashboardUIModuleRefs(name)
+    frame:Hide()
+    if frame.StopMovingOrSizing then
+        frame:StopMovingOrSizing()
+    end
+    frame:UnregisterAllEvents()
+    frame:SetScript("OnUpdate", nil)
+    frame:SetScript("OnSizeChanged", nil)
+    frame:SetScript("OnHide", nil)
+    frame:SetScript("OnDragStart", nil)
+    frame:SetScript("OnDragStop", nil)
+    frame:ClearAllPoints()
+    -- Off-screen: never detach children (SetParent(nil) orphans visible widgets on UIParent).
+    frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10000, 10000)
+    if _G[name] == frame then
+        _G[name] = nil
+    end
+end
+
+function Widgets:PurgeLegacyDashboardFrames()
+    for _, name in ipairs(DASHBOARD_FRAME_NAMES) do
+        self:ReleaseNamedDashboardFrame(name)
     end
 end
 
@@ -736,55 +1140,79 @@ function Widgets:CreateDivider(parent, length, vertical)
 end
 
 function Widgets:CreateSearchBox(parent, width, placeholder, onChange)
-    local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    local box = CreateFrame("EditBox", nil, parent)
+    self:StyleEditBox(box)
     box:SetSize(width or 160, 22)
     box:SetAutoFocus(false)
-    SetTextColor(box, Token("textPrimary"))
+    box:EnableMouse(true)
     box:SetScript("OnEscapePressed", function(self)
         self:ClearFocus()
     end)
+
+    local function syncPlaceholder()
+        if not box.placeholder then
+            return
+        end
+        if box:HasFocus() or (box:GetText() or "") ~= "" then
+            box.placeholder:Hide()
+        else
+            box.placeholder:Show()
+        end
+    end
+
     box:SetScript("OnTextChanged", function(self)
+        syncPlaceholder()
         if onChange then
             onChange(self:GetText() or "")
         end
     end)
+
     if placeholder then
-        box.placeholder = self:CreateMutedFontString(parent)
-        box.placeholder:SetPoint("LEFT", box, "LEFT", 6, 0)
+        box.placeholder = self:CreateMutedFontString(box)
+        box.placeholder:SetPoint("LEFT", 4, 0)
         box.placeholder:SetText(placeholder)
-        box:SetScript("OnEditFocusGained", function()
-            box.placeholder:Hide()
-        end)
-        box:SetScript("OnEditFocusLost", function(self)
-            if self:GetText() == "" then
-                box.placeholder:Show()
-            end
-        end)
+        if box.placeholder.EnableMouse then
+            box.placeholder:EnableMouse(false)
+        end
+        box:SetScript("OnEditFocusGained", syncPlaceholder)
+        box:SetScript("OnEditFocusLost", syncPlaceholder)
+        syncPlaceholder()
     end
     return box
 end
 
 function Widgets:CreateListRow(parent, width, height)
     local row = CreateFrame("Button", nil, parent)
-    row:SetSize(width, height or 38)
+    row:SetSize(width, height or 40)
     row.bg = row:CreateTexture(nil, "BACKGROUND")
-    row.bg:SetPoint("TOPLEFT", 6, -1)
-    row.bg:SetPoint("BOTTOMRIGHT", -2, 1)
+    row.bg:SetPoint("TOPLEFT", 8, -2)
+    row.bg:SetPoint("BOTTOMRIGHT", -4, 2)
     SetTexColor(row.bg, 0, 0, 0, 0)
     row.selBar = row:CreateTexture(nil, "ARTWORK", nil, 1)
     row.selBar:SetWidth(2)
-    row.selBar:SetPoint("TOPLEFT", 4, -2)
-    row.selBar:SetPoint("BOTTOMLEFT", 4, 2)
+    row.selBar:SetPoint("TOPLEFT", 6, -3)
+    row.selBar:SetPoint("BOTTOMLEFT", 6, 3)
     SetTexColor(row.selBar, Token("phosphor"))
     if row.selBar.SetAlpha then
         row.selBar:SetAlpha(0)
     end
+    row.rule = row:CreateTexture(nil, "BORDER")
+    row.rule:SetHeight(1)
+    row.rule:SetPoint("BOTTOMLEFT", 10, 0)
+    row.rule:SetPoint("BOTTOMRIGHT", 2, 0)
+    SetTexColor(row.rule, Token("border"))
+    if row.rule.SetAlpha then
+        row.rule:SetAlpha(0.35)
+    end
     row.title = self:CreateSectionFontString(row)
-    row.title:SetFont(row.title:GetFont(), 12)
-    row.title:SetPoint("TOPLEFT", 14, -6)
+    do
+        local font, _, fontFlags = row.title:GetFont()
+        row.title:SetFont(font, 12, fontFlags or "")
+    end
+    row.title:SetPoint("TOPLEFT", 16, -7)
     row.subtitle = self:CreateMutedFontString(row)
-    row.subtitle:SetPoint("TOPLEFT", 14, -22)
-    row.subtitle:SetWidth(width - 28)
+    row.subtitle:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -3)
+    row.subtitle:SetWidth(math.max(40, width - 32))
     row.subtitle:SetJustifyH("LEFT")
     row.badge = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.badge:SetPoint("TOPRIGHT", -8, -6)
@@ -793,16 +1221,106 @@ function Widgets:CreateListRow(parent, width, height)
     row.unreadMark:SetPoint("LEFT", 4, 0)
     self:ApplyDiamondTexture(row.unreadMark, 5, "gold")
     row.unreadMark:Hide()
+    row:SetScript("OnEnter", function(self)
+        if not self.selected then
+            SetTexColor(self.bg, Token("bgHover"))
+        end
+    end)
+    row:SetScript("OnLeave", function(self)
+        Widgets:SetListRowSelected(self, self.selected)
+        Widgets:SetListRowUnread(self, self.gbUnread == true)
+    end)
     return row
+end
+
+function Widgets:MeasureListRowHeight(row, minHeight)
+    minHeight = minHeight or 38
+    if not row then
+        return minHeight
+    end
+    local titleH = (row.title and row.title:GetStringHeight()) or 14
+    local subH = 0
+    if row.subtitle then
+        local text = row.subtitle:GetText()
+        if text and text ~= "" then
+            subH = row.subtitle:GetStringHeight() or 0
+        end
+    end
+    local bodyH = 6 + titleH
+    if subH > 0 then
+        bodyH = bodyH + 2 + subH
+    end
+    return math.max(minHeight, bodyH + 6)
+end
+
+function Widgets:SetListRowUnread(row, unread)
+    if not row then
+        return
+    end
+    row.gbUnread = unread and true or false
+    if unread then
+        row.unreadMark:Show()
+        SetTexColor(row.selBar, Token("gold"))
+        if row.selBar.SetAlpha then
+            row.selBar:SetAlpha(row.selected and 0.9 or 0.45)
+        end
+        SetTextColor(row.title, Token("gold"))
+    else
+        row.unreadMark:Hide()
+        if not row.selected then
+            SetTexColor(row.selBar, Token("phosphor"))
+            if row.selBar.SetAlpha then
+                row.selBar:SetAlpha(0)
+            end
+            SetTextColor(row.title, Token("textPrimary"))
+        end
+    end
+end
+
+function Widgets:ApplyEmptyStatePanel(frame, width, height)
+    if not frame then
+        return
+    end
+    frame:SetSize(width or 220, height or 140)
+    self:ApplyPanelBackdrop(frame)
+    if frame.gbEmptyMark then
+        return
+    end
+    local mark = self:CreateDiamondMark(frame, 12, "phosphor")
+    mark:SetPoint("TOP", 0, -14)
+    frame.gbEmptyMark = mark
+end
+
+function Widgets:ApplyComposeChrome(frame)
+    if not frame then
+        return
+    end
+    self:ApplyModernSurface(frame, "bgSurface", false)
+    if frame.gbComposeAccent then
+        return
+    end
+    local accent = frame:CreateTexture(nil, "ARTWORK")
+    accent:SetPoint("TOPLEFT", 0, 0)
+    accent:SetPoint("TOPRIGHT", 0, 0)
+    accent:SetHeight(1)
+    SetTexColor(accent, Token("phosphor"))
+    if accent.SetAlpha then
+        accent:SetAlpha(0.5)
+    end
+    frame.gbComposeAccent = accent
+    self:ApplyFrameOutline(frame, 0.28)
 end
 
 function Widgets:SetListRowSelected(row, selected)
     row.selected = selected
     if selected then
         SetTexColor(row.bg, Token("bgSurface"))
-        SetTexColor(row.selBar, Token("phosphor"))
+        if row.bg.SetAlpha then
+            row.bg:SetAlpha(0.9)
+        end
+        SetTexColor(row.selBar, Token("gold"))
         if row.selBar.SetAlpha then
-            row.selBar:SetAlpha(0.9)
+            row.selBar:SetAlpha(0.85)
         end
         SetTextColor(row.title, Token("gold"))
     else
@@ -867,14 +1385,19 @@ function Widgets:ParseNameRealm(fullName)
     return fullName, GetRealmName()
 end
 
-function Widgets:OpenWhisper(fullName)
+function Widgets:OpenWhisper(fullName, body)
     if not fullName or fullName == "" then
         return
     end
     local editBox = ChatEdit_ChooseBoxForSend and ChatEdit_ChooseBoxForSend()
     if editBox then
         ChatEdit_ActivateChat(editBox)
-        editBox:SetText("/w " .. fullName .. " ")
+        local prefix = "/w " .. fullName .. " "
+        if body and body ~= "" then
+            editBox:SetText(prefix .. body)
+        else
+            editBox:SetText(prefix)
+        end
     end
 end
 

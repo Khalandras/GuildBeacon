@@ -182,7 +182,7 @@ Modules/Sessions/          # nom produit : « Jouer ensemble »
 
 ---
 
-## 9. Matching intelligent (léger, pas IA)
+## 9. Matching par signaux (léger)
 
 Sans imposer une composition :
 

@@ -16,8 +16,12 @@ local function Log(line)
     end
 end
 
+function TestHarness:LogCampaignDry(campaignId, channel, message)
+    Log(string.format("%s (%s)", string.format(GB.L("TEST_DRY_POST"), channel or "?", message or ""), campaignId or "?"))
+end
+
 function TestHarness:LogBeaconDry(channel, message)
-    Log(string.format(GB.L("TEST_DRY_POST"), channel or "?", message or ""))
+    self:LogCampaignDry("legacy", channel, message)
 end
 
 local function GetStore()
@@ -35,7 +39,7 @@ function TestHarness:RunSelf()
 
     local mm = Internal.ModuleManager
     if mm then
-        for _, name in ipairs({ "Beacon", "Inbox", "Candidates" }) do
+        for _, name in ipairs({ "Campaigns", "Inbox", "Candidates" }) do
             add("Module %s: %s", name, GB.API:GetModuleState(name) or "missing")
         end
     else
@@ -53,8 +57,9 @@ function TestHarness:RunSelf()
     local enrich = GB.Modules.Candidates and GB.Modules.Candidates.Enrichment
     add("Raider.IO: %s", enrich and enrich:IsAvailable() and "yes" or "no")
 
-    local config = GB.API:GetModuleConfig().beacon
-    add("Beacon dry-run: %s", config.dryRun and "ON" or "OFF")
+    local store = GB.Modules.Campaigns and GB.Modules.Campaigns.Store
+    local config = store and store:GetGlobal()
+    add("Campaigns dry-run: %s", config and config.dryRun and "ON" or "OFF")
     add("In guild: %s", IsInGuild() and "yes" or "no")
 
     if IsInGuild() then
@@ -95,6 +100,9 @@ function TestHarness:Seed()
     Log(GB.L("TEST_SEED_DONE"))
     if GB.UI.Dashboard then
         GB.UI.Dashboard:Refresh()
+    end
+    if GB.UI.DashboardLite and GB.UI.DashboardLite.Refresh then
+        GB.UI.DashboardLite:Refresh()
     end
 end
 
@@ -160,6 +168,7 @@ function TestHarness:TestRaiderIO(name, realm)
         Log(GB.L("TEST_RIO_MISSING"))
         return
     end
+    local fullKey
     if not name or name == "" then
         if UnitExists("target") and UnitIsPlayer("target") then
             name = UnitName("target")
@@ -167,24 +176,44 @@ function TestHarness:TestRaiderIO(name, realm)
         else
             name, realm = UnitName("player"), GetRealmName()
         end
+    elseif name:find("-", 1, true) and (not realm or realm == "") then
+        fullKey = name
+        local W = GB.UI and GB.UI.Widgets
+        if W and W.ParseNameRealm then
+            name, realm = W:ParseNameRealm(name)
+        else
+            name, realm = name:match("^([^%-]+)%-(.+)$")
+        end
     end
-    local data = enrich:Fetch(name, realm)
+    if not fullKey and name and realm then
+        fullKey = name .. "-" .. realm
+    end
+    local data = enrich:Fetch(name, realm, fullKey)
     if not data then
-        Log(string.format(GB.L("TEST_RIO_NONE"), name, realm or ""))
+        local ok, profile = pcall(RaiderIO.GetProfile, fullKey or name, realm)
+        if ok and profile then
+            Log(string.format("RIO profile success=%s score=%s", tostring(profile.success), tostring(enrich:ExtractScore(profile))))
+        else
+            Log(string.format(GB.L("TEST_RIO_NONE"), name, realm or ""))
+        end
         return
     end
-    Log(string.format(GB.L("TEST_RIO_OK"), name, data.score or 0, data.raid or GB.L("NO_RAID_DATA")))
+    Log(string.format(GB.L("TEST_RIO_OK"), name, data.score or 0, data.raidShort or data.raid or GB.L("NO_RAID_DATA")))
 end
 
 function TestHarness:DryTickBeacon()
-    local config = GB.API:GetModuleConfig().beacon
+    local store = GB.Modules.Campaigns and GB.Modules.Campaigns.Store
+    local config = store and store:GetGlobal()
+    if not config then
+        return
+    end
     local wasDry = config.dryRun
     local wasEnabled = config.enabled
     config.dryRun = true
     config.enabled = true
-    local scheduler = GB.Modules.Beacon and GB.Modules.Beacon.Scheduler
+    local scheduler = GB.Modules.Campaigns and GB.Modules.Campaigns.Scheduler
     if scheduler then
-        scheduler:Tick()
+        scheduler:PostNow("guild")
     end
     config.dryRun = wasDry
     config.enabled = wasEnabled

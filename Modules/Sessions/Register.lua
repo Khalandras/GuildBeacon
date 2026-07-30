@@ -1,5 +1,5 @@
 local GB = GuildBeacon
-local M = GB.Modules.Beacon
+local M = GB.Modules.Sessions
 if M and M.Module and GB.Internal.ModuleManager then
     GB.Internal.ModuleManager:Register(M.Module:GetMeta())
 end

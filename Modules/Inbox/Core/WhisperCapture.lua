@@ -31,6 +31,14 @@ function WhisperCapture:OnChatMessage(event, text, sender, ...)
             body = text,
             at = time(),
         })
+        if config.soundOnWhisper then
+            local kit = SOUNDKIT and SOUNDKIT.TELL_MESSAGE
+            if kit then
+                PlaySound(kit)
+            else
+                PlaySound(3081)
+            end
+        end
     end
 end
 

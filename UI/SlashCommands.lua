@@ -14,7 +14,7 @@ local function CmdStatus()
     local api = GB.API
     local stats = GB.Modules.Candidates.Store and GB.Modules.Candidates.Store:GetStats()
     GB.API:Print(GB.L("STATUS_HEADER"),
-        api:GetModuleState("Beacon") or "n/a",
+        api:GetModuleState("Campaigns") or "n/a",
         api:GetModuleState("Inbox") or "n/a",
         api:GetModuleState("Candidates") or "n/a")
     if stats then
@@ -24,15 +24,29 @@ end
 
 local function CmdBeacon(sub)
     sub = (sub or ""):lower()
-    local config = GB.API:GetModuleConfig().beacon
-    local scheduler = GB.Modules.Beacon.Scheduler
+    local store = GB.Modules.Campaigns and GB.Modules.Campaigns.Store
+    local config = store and store:GetGlobal()
+    local scheduler = GB.Modules.Campaigns and GB.Modules.Campaigns.Scheduler
+    if not config then
+        return
+    end
     if sub == "start" then
         config.enabled = true
-        GB.API:EnableModule("Beacon")
+        local guild = store:GetCampaign("guild")
+        if guild then
+            guild.enabled = true
+        end
+        GB.API:EnableModule("Campaigns")
+        if scheduler then
+            scheduler:Start()
+        end
         GB.API:Print(GB.L("BEACON_STARTED"))
     elseif sub == "stop" then
         config.enabled = false
-        GB.API:DisableModule("Beacon")
+        if scheduler then
+            scheduler:Stop()
+        end
+        GB.API:DisableModule("Campaigns")
         GB.API:Print(GB.L("BEACON_STOPPED"))
     elseif sub == "preview" then
         if scheduler then
@@ -45,25 +59,181 @@ local function CmdBeacon(sub)
                 GB.API:Print(GB.L("TEST_LIVE_BLOCKED"))
                 return
             end
-            scheduler:PostNow()
-            GB.API:Print(config.dryRun and GB.L("TEST_DRY_TICK_DONE") or GB.L("BEACON_POSTED"))
+            local ok, reason = scheduler:PostNow()
+            if ok then
+                GB.API:Print(config.dryRun and GB.L("TEST_DRY_TICK_DONE") or GB.L("BEACON_POSTED"))
+            elseif reason and scheduler.ExplainFailure then
+                GB.API:Print(scheduler:ExplainFailure(reason))
+            end
         end
     else
         PrintHelp()
     end
 end
 
-local function CmdExport()
-    local store = GB.Modules.Candidates.Store
-    if not store then
+local function CmdRefresh()
+    local lite = GB.UI.DashboardLite
+    local dash = GB.UI.Dashboard
+    if lite and lite.frame and lite.frame:IsShown() then
+        lite:Refresh()
+        GB.API:Print(GB.L("REFRESH_DONE"))
         return
     end
-    local json = store:ExportJSON()
+    if dash and dash.frame and dash.frame:IsShown() then
+        dash:Refresh()
+        GB.API:Print(GB.L("REFRESH_DONE"))
+        return
+    end
+    GB.API:Print(GB.L("REFRESH_NO_UI"))
+end
+
+local function CmdRio(rest)
+    local enrich = GB.Modules.Candidates and GB.Modules.Candidates.Enrichment
+    if not enrich or not enrich:IsAvailable() then
+        GB.API:Print(GB.L("TEST_RIO_MISSING"))
+        return
+    end
+    local name, realm = rest:match("^(%S+)%s+(%S+)$")
+    if not name then
+        name = rest ~= "" and rest or nil
+    end
+    local fullKey
+    if name and name:find("-", 1, true) and (not realm or realm == "") then
+        fullKey = name
+        local W = GB.UI and GB.UI.Widgets
+        if W and W.ParseNameRealm then
+            name, realm = W:ParseNameRealm(name)
+        else
+            name, realm = name:match("^([^%-]+)%-(.+)$")
+        end
+    end
+    if not fullKey and name and realm then
+        fullKey = name .. "-" .. realm
+    end
+    local data = enrich:Fetch(name, realm, fullKey)
+    if not data then
+        local ok, profile = pcall(RaiderIO.GetProfile, fullKey or name, realm)
+        if ok and profile then
+            GB.API:Print("RIO %s-%s : success=%s score=%s", name or "?", realm or "?", tostring(profile.success), tostring(enrich:ExtractScore(profile)))
+        else
+            GB.API:Print(GB.L("TEST_RIO_NONE"), name or "?", realm or "")
+        end
+        return
+    end
+    GB.API:Print(GB.L("TEST_RIO_OK"), name, data.score or 0, data.raidShort or data.raid or GB.L("NO_RAID_DATA"))
+end
+
+local function CmdReload()
+    GB.API:Print(GB.L("RELOAD_UI_HINT"))
+    ReloadUI()
+end
+
+local function CmdHelp()
+    GB.API:Print(GB.L("HELP_TITLE"))
+    GB.API:Print(GB.L("HELP_GB"))
+    GB.API:Print(GB.L("HELP_EXPORT"))
+    GB.API:Print(GB.L("HELP_IMPORT"))
+    GB.API:Print(GB.L("HELP_REFER"))
+    GB.API:Print(GB.L("HELP_BEACON"))
+    GB.API:Print(GB.L("HELP_MEMBRE"))
+    GB.API:Print(GB.L("HELP_BRIEF"))
+    GB.API:Print(GB.L("HELP_MERCI"))
+    GB.API:Print(GB.L("HELP_SYNC"))
+    GB.API:Print(GB.L("HELP_REFRESH"))
+    GB.API:Print(GB.L("HELP_RELOAD"))
+    GB.API:Print(GB.L("HELP_ISSUES"))
+end
+
+local function CmdMembre(rest)
+    local tab = rest ~= "" and rest or nil
+    if GB.UI.MemberPortal and GB.UI.MemberPortal.Open then
+        GB.UI.MemberPortal:Open(tab)
+    else
+        GB.API:Print(GB.L("PORTAL_MISSING"))
+    end
+end
+
+local function CmdBrief()
+    if GB.UI.BriefPopup and GB.UI.BriefPopup.Show then
+        GB.UI.BriefPopup:Show()
+    else
+        GB.API:Print(GB.L("BRIEF_MISSING"))
+    end
+end
+
+local function CmdMerci(rest)
+    rest = TrimInput(rest)
+    local toName, message = rest:match("^(%S+)%s*(.*)$")
+    if not toName then
+        GB.API:Print(GB.L("MERCI_USAGE"))
+        return
+    end
+    local community = GB.Modules.Community and GB.Modules.Community.Store
+    if community and community.AddThank(toName, TrimInput(message)) then
+        GB.API:Print(GB.L("MERCI_DONE"), toName)
+    else
+        GB.API:Print(GB.L("MERCI_FAIL"))
+    end
+end
+
+local function CmdExport()
+    if GB.UI.SyncSettingsView and GB.UI.SyncSettingsView.DoExport then
+        GB.UI.SyncSettingsView.DoExport()
+        return
+    end
+    local serializer = GB.Modules.Sync and GB.Modules.Sync.Serializer
+    local json
+    if serializer and serializer.ToJSON then
+        json = serializer:ToJSON()
+        local meta = GB.Modules.Sync and GB.Modules.Sync.KhalandrasMeta
+        if meta then
+            meta:RecordExport()
+        end
+    else
+        local store = GB.Modules.Candidates.Store
+        json = store and store:ExportJSON()
+    end
     if json and C_ChatInfo and C_ChatInfo.CopyChatLine then
         C_ChatInfo.CopyChatLine(json)
-        GB.API:Print(GB.L("EXPORT_DONE"))
+        local label = serializer and serializer.GetSchemaLabel and serializer:GetSchemaLabel() or "v3"
+        GB.API:Print(GB.L("EXPORT_DONE_SCHEMA"), label)
     else
         GB.API:Print(GB.L("EXPORT_FAIL"))
+    end
+end
+
+local function CmdImport()
+    if GB.UI.ImportDialog and GB.UI.ImportDialog.Open then
+        GB.UI.ImportDialog:Open()
+    else
+        GB.API:Print(GB.L("IMPORT_FAIL"), "no_ui")
+    end
+end
+
+local function CmdRefer(rest)
+    rest = TrimInput(rest)
+    local friend = rest:match("^(%S+)")
+    if not friend then
+        GB.API:Print(GB.L("REFER_USAGE"))
+        return
+    end
+    local note = rest:sub(#friend + 2)
+    note = TrimInput(note)
+    local ambassador = UnitName("player")
+    local realm = GetRealmName()
+    if ambassador and realm and realm ~= "" then
+        ambassador = ambassador .. "-" .. realm
+    end
+    local amb = GB.Modules.Candidates.Ambassador
+    if not amb then
+        GB.API:Print(GB.L("IMPORT_FAIL"), "ambassador")
+        return
+    end
+    local ok, result = amb:CreateReferral(ambassador, friend, note)
+    if ok then
+        GB.API:Print(GB.L("REFER_DONE"), result)
+    else
+        GB.API:Print(GB.L("REFER_FAIL"), tostring(result))
     end
 end
 
@@ -83,8 +253,14 @@ local function TrimInput(text)
 end
 
 local function GetUIMode()
-    local ui = GB.API:GetModuleConfig().ui
-    return ui.dashboardMode or "lite"
+    if not GB.API or not GB.API.GetModuleConfig then
+        return "lite"
+    end
+    local cfg = GB.API:GetModuleConfig()
+    if not cfg or not cfg.ui then
+        return "lite"
+    end
+    return cfg.ui.dashboardMode or "lite"
 end
 
 local function OpenLite(tab)
@@ -152,16 +328,21 @@ function SlashCommands:Handle(input)
     rest = rest or ""
 
     if cmd == "" then
-        OpenDashboard("triage")
+        local ok, err = pcall(function()
+            OpenDashboard("triage")
+        end)
+        if not ok then
+            SlashError(err)
+        end
     elseif cmd == "help" or cmd == "?" then
-        PrintHelp()
+        CmdHelp()
     elseif cmd == "config" then
         OpenDashboard("settings")
     elseif cmd == "dashboard" or cmd == "dash" then
         OpenDashboard("triage")
     elseif cmd == "status" then
         CmdStatus()
-    elseif cmd == "beacon" then
+    elseif cmd == "beacon" or cmd == "campaigns" or cmd == "campagnes" then
         local sub = rest:match("^(%S*)")
         CmdBeacon(sub)
     elseif cmd == "inbox" then
@@ -198,6 +379,28 @@ function SlashCommands:Handle(input)
         GB.API:Print(GB.L("UI_MODE_LABEL") .. ": " .. GetUIMode())
     elseif cmd == "export" then
         CmdExport()
+    elseif cmd == "import" then
+        CmdImport()
+    elseif cmd == "refer" or cmd == "parrain" then
+        CmdRefer(rest)
+    elseif cmd == "membre" or cmd == "member" then
+        CmdMembre(rest)
+    elseif cmd == "brief" then
+        CmdBrief()
+    elseif cmd == "merci" or cmd == "thanks" then
+        CmdMerci(rest)
+    elseif cmd == "overview" or cmd == "synthese" or cmd == "synthèse" then
+        OpenDashboard("overview")
+    elseif cmd == "sync" then
+        local ui = GB.API:GetModuleConfig().ui
+        ui.syncPanelOpen = true
+        OpenDashboard("settings")
+    elseif cmd == "refresh" or cmd == "rafraichir" then
+        CmdRefresh()
+    elseif cmd == "reload" or cmd == "recharger" then
+        CmdReload()
+    elseif cmd == "rio" then
+        CmdRio(rest)
     else
         GB.API:Print(GB.L("CMD_UNKNOWN"), GB.L("CMD_HELP"))
     end
@@ -206,6 +409,7 @@ end
 function SlashCommands:Initialize()
     SLASH_GUILDBEACON1 = "/guildbeacon"
     SLASH_GUILDBEACON2 = "/gb"
+    SLASH_GUILDBEACON3 = "/gm"
     SlashCmdList.GUILDBEACON = function(msg)
         local ok, err = pcall(function()
             SlashCommands:Handle(TrimInput(msg))

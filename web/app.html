@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GuildBeacon — Dashboard</title>
+  <style>
+    :root {
+      --gold: #d4af37;
+      --wine: #8c2a3a;
+      --bg: #1a1418;
+      --surface: #241c22;
+      --elevated: #2e242c;
+      --muted: #9a8f94;
+      --text: #e8e0e4;
+      --yes: #5a9a6a;
+      --trial: #c9a227;
+      --bench: #6a7a9a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid #3a3038;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 1rem;
+      background: var(--surface);
+    }
+    header h1 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+    header h1 .g { color: var(--gold); }
+    header h1 .b { color: var(--wine); }
+    .guild-meta { color: var(--muted); font-size: 0.85rem; flex: 1; }
+    .tabs { display: flex; gap: 0.25rem; padding: 0 1.25rem; background: var(--surface); border-bottom: 1px solid #3a3038; }
+    .tab {
+      padding: 0.65rem 1rem;
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.9rem;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+    }
+    .tab.active { color: var(--gold); border-bottom-color: var(--wine); }
+    main { max-width: 960px; margin: 0 auto; padding: 1.25rem; }
+    .empty {
+      text-align: center;
+      padding: 3rem 1rem;
+      color: var(--muted);
+    }
+    .empty a { color: var(--gold); }
+    .kpi {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+    .kpi-card {
+      background: var(--elevated);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      border-left: 3px solid var(--wine);
+    }
+    .kpi-card .val { font-size: 1.5rem; font-weight: 600; color: var(--gold); }
+    .kpi-card .lbl { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 0.55rem 0.65rem; border-bottom: 1px solid #3a3038; }
+    th { color: var(--muted); font-weight: 500; font-size: 0.75rem; text-transform: uppercase; }
+    tr:hover td { background: rgba(212,175,55,0.04); }
+    .pill {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      background: #3a3038;
+    }
+    .pill.trial { background: rgba(201,162,39,0.2); color: var(--trial); }
+    .pill.accepted { background: rgba(90,154,106,0.2); color: var(--yes); }
+    .pill.bench { background: rgba(106,122,154,0.2); color: var(--bench); }
+    .pill.core { background: rgba(140,42,58,0.25); color: #d08090; }
+    .btn-link {
+      color: var(--gold);
+      text-decoration: none;
+      font-size: 0.85rem;
+      padding: 0.4rem 0.75rem;
+      border: 1px solid #4a4048;
+      border-radius: 6px;
+    }
+    .btn-link:hover { border-color: var(--gold); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><span class="g">Guild</span><span class="b">Beacon</span></h1>
+    <div class="guild-meta" id="headerMeta">—</div>
+    <a href="import.html" class="btn-link">Réimporter</a>
+  </header>
+
+  <nav class="tabs">
+    <button type="button" class="tab active" data-tab="candidates">Candidats</button>
+    <button type="button" class="tab" data-tab="roster">Roster</button>
+    <button type="button" class="tab" data-tab="overview">Synthèse</button>
+  </nav>
+
+  <main id="main">
+    <div class="empty" id="emptyState">
+      Aucune donnée. <a href="import.html">Importer un export JSON</a> depuis l'addon.
+    </div>
+    <div id="content" style="display:none">
+      <div class="panel active" id="panel-candidates"></div>
+      <div class="panel" id="panel-roster"></div>
+      <div class="panel" id="panel-overview"></div>
+    </div>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "guildbeacon_snapshot_v1";
+
+    function load() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      try { return JSON.parse(raw); } catch { return null; }
+    }
+
+    function getData(payload) {
+      return payload?.data || payload || {};
+    }
+
+    function statusClass(s) {
+      const map = { trial: "trial", accepted: "accepted", bench: "bench", core: "core" };
+      return map[s] || "";
+    }
+
+    function renderCandidates(data) {
+      const people = data.candidateStore?.people || {};
+      const rows = Object.entries(people).map(([key, p]) => ({
+        key,
+        status: p.status || "new",
+        class: p.class || p.playerClass,
+        ilvl: p.gear?.ilvl ? Math.round(p.gear.ilvl) : (p.hints?.ilvl || (p.rio?.ilvl ? Math.round(p.rio.ilvl) : null)),
+        rio: p.rio?.score || null,
+        maxKey: p.rio?.maxKey || p.hints?.maxKey || null,
+        role: p.rio?.role || p.hints?.role || "",
+        raid: p.rio?.raidShort || p.rio?.raid || "",
+        opti: p.gear?.opti || null,
+        last: p.lastSeen ? new Date(p.lastSeen * 1000).toLocaleDateString() : "—",
+      }));
+      rows.sort((a, b) => a.status.localeCompare(b.status));
+
+      const byStatus = {};
+      rows.forEach((r) => { byStatus[r.status] = (byStatus[r.status] || 0) + 1; });
+
+      let html = `<div class="kpi">`;
+      html += `<div class="kpi-card"><div class="val">${rows.length}</div><div class="lbl">Total</div></div>`;
+      ["new", "contacted", "trial", "accepted"].forEach((s) => {
+        if (byStatus[s]) html += `<div class="kpi-card"><div class="val">${byStatus[s]}</div><div class="lbl">${s}</div></div>`;
+      });
+      html += `</div><table><thead><tr><th>Nom</th><th>Statut</th><th>ilvl</th><th>RIO</th><th>Clé</th><th>Rôle</th><th>Raid</th><th>Opti</th></tr></thead><tbody>`;
+      rows.forEach((r) => {
+        html += `<tr><td>${escapeHtml(r.key)}</td><td><span class="pill ${statusClass(r.status)}">${escapeHtml(r.status)}</span></td>`;
+        html += `<td>${r.ilvl || "—"}</td><td>${r.rio || "—"}</td><td>${r.maxKey ? "+" + r.maxKey : "—"}</td>`;
+        html += `<td>${escapeHtml(r.role || "—")}</td><td>${escapeHtml(r.raid || "—")}</td>`;
+        html += `<td>${r.opti != null ? r.opti + "%" : "—"}</td></tr>`;
+      });
+      html += `</tbody></table>`;
+      return html;
+    }
+
+    function renderRoster(data) {
+      const members = data.roster?.members || {};
+      const rows = Object.entries(members).map(([key, m]) => ({
+        key,
+        status: m.status || "core",
+        role: m.role || "—",
+        ilvl: m.gear?.ilvl ? Math.round(m.gear.ilvl) : null,
+        rio: m.rio?.score || null,
+        maxKey: m.rio?.maxKey || null,
+        raid: m.rio?.raidShort || m.rio?.raid || "",
+        opti: m.gear?.opti || null,
+        brb: m.brb?.active ? "BRB" : "",
+      }));
+      rows.sort((a, b) => a.status.localeCompare(b.status));
+
+      let html = `<div class="kpi"><div class="kpi-card"><div class="val">${rows.length}</div><div class="lbl">Membres</div></div></div>`;
+      html += `<table><thead><tr><th>Nom</th><th>Statut</th><th>ilvl</th><th>RIO</th><th>Rôle</th><th>Raid</th><th>Opti</th><th>Ce soir</th></tr></thead><tbody>`;
+      rows.forEach((r) => {
+        html += `<tr><td>${escapeHtml(r.key)}</td><td><span class="pill ${statusClass(r.status)}">${escapeHtml(r.status)}</span></td>`;
+        html += `<td>${r.ilvl || "—"}</td><td>${r.rio || "—"}</td><td>${escapeHtml(r.role)}</td><td>${escapeHtml(r.raid || "—")}</td>`;
+        html += `<td>${r.opti != null ? r.opti + "%" : "—"}</td>`;
+        html += `<td>${r.brb ? '<span class="pill bench">BRB</span>' : "—"}</td></tr>`;
+      });
+      html += `</tbody></table>`;
+      return html;
+    }
+
+    function renderOverview(payload, data) {
+      const stats = data.stats || {};
+      let html = `<div class="kpi">`;
+      html += `<div class="kpi-card"><div class="val">${payload.schemaVersion || "?"}</div><div class="lbl">Schéma</div></div>`;
+      html += `<div class="kpi-card"><div class="val">${payload.addonVersion || "?"}</div><div class="lbl">Addon</div></div>`;
+      if (stats.acceptedMonth != null) {
+        html += `<div class="kpi-card"><div class="val">${stats.acceptedMonth}</div><div class="lbl">Acceptés 30j</div></div>`;
+      }
+      if (data.sessions?.active) {
+        const n = Object.keys(data.sessions.active).length;
+        html += `<div class="kpi-card"><div class="val">${n}</div><div class="lbl">Sessions actives</div></div>`;
+      }
+      html += `</div>`;
+      const focus = data.community?.focus;
+      if (focus && focus.some((f) => f && f !== "")) {
+        html += `<p style="color:var(--muted)">Focus : <strong style="color:var(--gold)">${focus.filter(Boolean).map(escapeHtml).join(" · ")}</strong></p>`;
+      }
+      return html;
+    }
+
+    function escapeHtml(s) {
+      if (!s) return "";
+      return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    }
+
+    const payload = load();
+    const empty = document.getElementById("emptyState");
+    const content = document.getElementById("content");
+
+    if (payload) {
+      empty.style.display = "none";
+      content.style.display = "block";
+      const data = getData(payload);
+      document.getElementById("headerMeta").textContent =
+        `${payload.guildKey || "Guilde"} · export ${payload.exportedAt ? new Date(payload.exportedAt * 1000).toLocaleString() : "—"}`;
+      document.getElementById("panel-candidates").innerHTML = renderCandidates(data);
+      document.getElementById("panel-roster").innerHTML = renderRoster(data);
+      document.getElementById("panel-overview").innerHTML = renderOverview(payload, data);
+    }
+
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+  </script>
+</body>
+</html>

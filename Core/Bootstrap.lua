@@ -45,6 +45,9 @@ function Bootstrap:OnAddonLoaded()
     if initialized then
         return
     end
+    if GB.UI and GB.UI.Widgets and GB.UI.Widgets.HideAllDashboardFrames then
+        GB.UI.Widgets:HideAllDashboardFrames()
+    end
     Internal.ProfileManager:Initialize()
     Internal.Logger:Initialize()
     Internal.EventBus:Initialize()
@@ -62,6 +65,15 @@ function Bootstrap:OnPlayerLogin()
     end
     playerLoggedIn = true
     Internal.ProfileManager:EnsureProfileForPlayer()
+    if Internal.GuildStore and Internal.GuildStore.MigrateProfile then
+        Internal.GuildStore:MigrateProfile(GB.API:GetProfile())
+    end
+    if GB.Modules.Campaigns and GB.Modules.Campaigns.SoloSetup then
+        GB.Modules.Campaigns.SoloSetup:EnsureCurrent()
+    end
+    if GB.UI and GB.UI.Widgets and GB.UI.Widgets.ApplyTheme then
+        GB.UI.Widgets:ApplyTheme()
+    end
     if GB.UI and GB.UI.SlashCommands and not SlashCmdList.GUILDBEACON then
         GB.UI.SlashCommands:Initialize()
     end
@@ -75,9 +87,30 @@ function Bootstrap:OnPlayerLogin()
     if GB.UI and GB.UI.Widgets and GB.UI.Widgets.PurgeLegacyDashboardFrames then
         GB.UI.Widgets:PurgeLegacyDashboardFrames()
     end
+    if GB.UI and GB.UI.Widgets and GB.UI.Widgets.HideAllDashboardFrames then
+        GB.UI.Widgets:HideAllDashboardFrames()
+    end
     local ui = API:GetModuleConfig().ui
     if ui and ui.dashboardMode then
         API:Print("|cff6b6178UI mode:|r %s", ui.dashboardMode)
+    end
+    if GB.UI.Onboarding and GB.UI.Onboarding.MaybeShow then
+        C_Timer.After(2, function()
+            GB.UI.Onboarding:MaybeShow()
+        end)
+    end
+    if GB.UI.MinimapButton and GB.UI.MinimapButton.Initialize then
+        GB.UI.MinimapButton:Initialize()
+    end
+    if GB.UI.MemberOnboarding and GB.UI.MemberOnboarding.MaybeShow then
+        C_Timer.After(3, function()
+            GB.UI.MemberOnboarding:MaybeShow()
+        end)
+    end
+    if GB.Modules.Campaigns and GB.Modules.Campaigns.CampaignAccess then
+        C_Timer.After(4, function()
+            GB.Modules.Campaigns.CampaignAccess:NotifyHelperOnLogin()
+        end)
     end
     API:Print(GB.L("TYPE_HELP"))
 end

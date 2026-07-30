@@ -16,6 +16,14 @@ ModuleManager.STATE = {
 local modules = {}
 local coreReady = false
 
+local MODULE_ALIASES = {
+    Beacon = "Campaigns",
+}
+
+local function ResolveModuleName(name)
+    return MODULE_ALIASES[name] or name
+end
+
 local function SafeError(err)
     return GB.SafeToString(err)
 end
@@ -68,6 +76,7 @@ function ModuleManager:InitializeModule(name)
 end
 
 function ModuleManager:EnableModule(name)
+    name = ResolveModuleName(name)
     local entry = modules[name]
     if not entry then
         return
@@ -89,6 +98,7 @@ function ModuleManager:EnableModule(name)
 end
 
 function ModuleManager:DisableModule(name)
+    name = ResolveModuleName(name)
     local entry = modules[name]
     if not entry or entry.state ~= ModuleManager.STATE.ENABLED then
         return
@@ -111,6 +121,7 @@ function ModuleManager:OnProfileChanged()
 end
 
 function GB.API:GetModuleState(name)
+    name = ResolveModuleName(name)
     local entry = modules[name]
     return entry and entry.state
 end

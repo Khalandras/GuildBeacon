@@ -1,11 +1,11 @@
 # GuildBeacon — Maquette dashboard (vision produit)
 
-Référence UI pour l’implémentation post-0.3.0 : campagnes beacon, roster du soir, spotlight métiers, pipeline enrichi.
+Référence UI pour l’implémentation : campagnes, roster du soir, spotlight métiers, pipeline enrichi.
 
-**Version doc :** 1.0 · **Cible addon :** 0.4.0+  
+**Version doc :** 1.1 · **Addon :** **1.0.1**  
 **DA :** `docs/art-direction.md` · **Vision :** `docs/vision-et-roadmap.md` §3  
 **Mockup interactif :** [guildbeacon-dashboard-mockup.canvas.tsx](/C:/Users/conta/.cursor/projects/c-Program-Files-x86-World-of-Warcraft-retail-Interface-AddOns/canvases/guildbeacon-dashboard-mockup.canvas.tsx) (Cursor Canvas)  
-**Code actuel :** `UI/Dashboard.lua` (4 onglets, balise monolithique à refactorer)
+**Code actuel :** `UI/DashboardLite.lua` (**6 onglets**, UI par défaut) ; `UI/Dashboard.lua` (mode Nox / legacy)
 
 ---
 
@@ -32,14 +32,14 @@ Référence UI pour l’implémentation post-0.3.0 : campagnes beacon, roster du
 ├─────────────────────────────────────────────────────────────────────────┤
 │ Guilde ~48m · Roster OFF · 3 non-lus · 2 essais · simulation ON         │
 ├─────────────────────────────────────────────────────────────────────────┤
-│ [À traiter 3] [Pipeline] [Roster] [Campagnes] [Réglages]                │
+│ [Messages 3] [Candidats] [Campagnes] [Effectif] [Vue d'ensemble] [Réglages] │
 │       ▔▔▔▔ or 2px                                                         │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                         │
 │                         (corps = onglet actif)                          │
 │                                                                         │
 ├─────────────────────────────────────────────────────────────────────────┤
-│ v0.4.0                                                          [?]     │
+│ v1.0.1                                                          [?]     │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -71,7 +71,7 @@ Renommage : **Balise** → **Campagnes** (reflète le modèle multi-campagnes).
 
 ### Footer
 
-- Gauche : version (`v0.4.0`)
+- Gauche : version (`v1.0.1`)
 - Droite : lien optionnel (`{addon_url}`) ou bouton `?` → aide / première utilisation
 - Plus de lien Khalandras imposé (thème public)
 
@@ -368,80 +368,45 @@ Hauteur < 480 : masquer chronologie détail, garder messages + actions.
 
 La maquette est organisée par **onglets dashboard**, pas par dossier `Modules/`. Voir [modules-architecture.md](modules-architecture.md) pour le découpage complet.
 
-### 9.1 Modules existants (code 0.3.0)
+### 9.1 Modules livrés (addon 1.0.1)
 
-| Module | Dossier | Rôle | Dans la maquette | Onglet / zone |
-|---|---|---|---|---|
-| **Inbox** | `Modules/Inbox/` | Capture MP, BNet, chat guilde | Oui | À traiter (liste + détail messages) |
-| **Candidates** | `Modules/Candidates/` | Store, statuts, notes, timeline, export | Oui | À traiter + Pipeline |
-| **Beacon** | `Modules/Beacon/` | Scheduler, templates, anti-spam, post auto | Partiel | Campagnes (aujourd’hui = 1 balise monolithique ; maquette = multi-campagnes) |
-
-**Sous-composants couverts implicitement :**
-
-| Composant | Fichier | Maquette |
+| Module | Dossier | Onglet / zone |
 |---|---|---|
-| `WhisperCapture` | Inbox | Canal `W` sur lignes triage |
-| `GuildCapture` | Inbox | Canal `GU` + mots-clés (Réglages) |
-| `Store` | Candidates | Liste, détail, statuts, notes, chronologie |
-| `Enrichment` | Candidates | M+ / raid dans méta détail ; bouton RIO (Pipeline) |
-| `Scheduler` | Beacon | Bande statut « Guilde ~48m », prochains posts |
-| `Templates` | Beacon | Éditeur templates, aperçu, placeholders |
-| `AntiSpam` | Beacon | Cooldown / max posts (Réglages + campagnes) |
+| Inbox | `Modules/Inbox/` | Messages (`triage`) |
+| Candidates | `Modules/Candidates/` | Messages + Candidats (`pipeline`) |
+| Replies | `Modules/Replies/` | Répondre (triage / pipeline) |
+| Campaigns | `Modules/Campaigns/` | Campagnes (`campaigns`) — guilde, raid_night, spotlight |
+| Trial | `Modules/Trial/` | Candidats + Effectif |
+| Roster | `Modules/Roster/` | Effectif (`roster`) + lineup campagnes |
+| MemberPortal | `Modules/MemberPortal/` | `/gb membre` |
+| Sessions | `Modules/Sessions/` | Portail membre « Jouer ensemble » |
+| Community | `Modules/Community/` | Événements, sondages, duo, merci |
+| Brief | `Modules/Brief/` | Popup pré-raid |
+| Sync | `Modules/Sync/` | Réglages › Sync + export v3 |
 
-### 9.2 Surfaces maquette sans module dédié (à créer ou extension)
+UI principale : `UI/DashboardLite.lua` (6 onglets). `UI/CampaignsView.lua`, `UI/RosterView.lua`, `UI/OverviewView.lua`.
 
-| Surface UI | Module cible (vision) | Lot | Dans Canvas |
-|---|---|---|---|
-| Campagnes `guild` / `raid_night` / `spotlight` / `promo` | `Modules/Campaigns/` | 1–2 | Oui (sidebar 4 entrées) |
-| Module **Roster** (core/bench, lineup, couverture) | `Modules/Roster/` | 0.5+ | Oui (§5, Canvas à jour) |
-| Panneau **membre** | `Modules/MemberPortal/` | 0.6+ | Doc roster-et-membres |
-| Templates MP (Répondre) | `Modules/Templates/` ou `Inbox/Replies.lua` | 2 | Oui (bouton Répondre) |
-| Tags candidat | Extension `Candidates/Store` | 2 | Oui |
-| Fiche essai (checklist raids) | Extension `Candidates/` ou `Modules/Trial/` | 5 | Oui |
-| Officier assigné | Extension `Store` + store guilde | 2–4 | Oui (filtre Pipeline) |
-| Thèmes Default / Nox | `Core/Branding.lua` | 0 | Oui (toggle Canvas) |
-| Brief pré-raid | `Modules/Brief/` (horizon) | 6 | Non |
-| Sync web / export enrichi | Hors client | 7 | Non (export dans Réglages seulement) |
+### 9.2 Core (pas d’onglet, transversal)
 
-### 9.3 Core (pas d’onglet, transversal)
-
-| Core | Maquette |
+| Core | Rôle |
 |---|---|
-| `Bootstrap`, `EventBus`, `ModuleManager` | — (invisible) |
-| `ProfileManager` / `GuildBeaconDB` | Réglages · Données · profils |
-| `Widgets`, `Branding` | Tout le chrome visuel |
-| `TestHarness` | Réglages › Diagnostics |
-| `Logger` | — |
-
-### 9.4 Synthèse
-
-| Statut | Modules / surfaces |
-|---|---|
-| **Inclus et codés** | Inbox, Candidates, Beacon (version simple) |
-| **Inclus en maquette, pas encore codés** | Campaigns, Roster (onglet §5), MemberPortal, templates MP, tags, essai |
-| **Vision, hors maquette dashboard** | Brief, sync khalandras.eu |
-| **Canvas** | 4 onglets (Roster doc §5, pas encore dans Canvas) |
+| `GuildStore` | Données guilde partagées |
+| `NoxWidgets` (`GB.UI.Widgets`) | Chrome visuel |
+| `Branding` | Thèmes default / nox |
 
 ---
 
-## 11. Mapping implémentation
+## 11. Mapping implémentation (référence 1.0.1)
 
-| Maquette | Fichier / module | Priorité |
-|---|---|---|
-| Onglet **Roster** + MemberStore | `Modules/Roster/`, `Dashboard.lua` | Lot 0.5 |
-| LineupTonight → Campaigns `{needs}` | `Roster/LineupTonight.lua` | Lot 0.5–0.6 |
-| Panneau `/gb membre` | `UI/MemberPortal.lua` | Lot 0.6 |
-| Chrome + statut multi-campagnes | `Dashboard.lua` | Lot 2 |
-| Renommer onglet Balise → Campagnes | Locales + `TAB_IDS` | Lot 1 |
-| `beaconView` + sidebar | `Dashboard.lua` | Lot 2 |
-| Fiche roster soir (MVP) | `Modules/Campaigns/` temp. puis Roster | Lot 0.4 |
-| Templates éditeur | `Dashboard.lua` + `Templates.lua` | Lot 1 |
-| Fiche essai pipeline | `Dashboard.lua` detail | Lot 5 |
-| Tags + Répondre | `Dashboard.lua` + store | Lot 2 |
-| Settings sections | `RenderSettings()` | Lot 1–2 |
-| Thème default footer vide | Lot 0 |
-
-`layoutVersion` : passer à **12** lors du refactor `beaconView`.
+| Maquette | Fichier / module |
+|---|---|
+| Dashboard 6 onglets | `UI/DashboardLite.lua` |
+| Campagnes sidebar + éditeur | `UI/CampaignsView.lua` + `Modules/Campaigns/` |
+| Effectif | `UI/RosterView.lua` + `Modules/Roster/` |
+| Vue d'ensemble | `UI/OverviewView.lua` |
+| Réglages lite | `UI/LiteSettingsView.lua` |
+| Mode Nox legacy | `UI/Dashboard.lua` (`ui.mode = nox`) |
+| App web import | `web/import.html`, `web/app.html` |
 
 ---
 
@@ -449,7 +414,6 @@ La maquette est organisée par **onglets dashboard**, pas par dossier `Modules/`
 
 | Version | Date | Changements |
 |---|---|---|
-| 1.0 | 2026-06-29 | Maquette complète alignée vision campagnes, roster, spotlight, pipeline enrichi |
+| 1.2 | 2026-06-24 | Alignement **1.0.1** : DashboardLite 6 onglets, modules livrés, mapping implémentation |
 | 1.1 | 2026-06-29 | Lien mockup Canvas interactif v0.4 |
-| 1.2 | 2026-06-29 | Section 10 : mapping modules ↔ UI |
-| 1.3 | 2026-06-29 | Onglet Roster §5, MemberPortal, lien roster-et-membres.md |
+| 1.0 | 2026-06-29 | Maquette complète alignée vision campagnes, roster, spotlight, pipeline enrichi |

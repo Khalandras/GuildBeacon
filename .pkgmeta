@@ -1,0 +1,13 @@
+package-as: GuildBeacon
+
+ignore:
+  - .github
+  - .git
+  - .cursor
+  - docs
+  - canvases
+  - "*.md"
+  - "!README.md"
+
+manual-changelog:
+  CHANGELOG.md

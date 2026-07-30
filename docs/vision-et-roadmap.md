@@ -1,8 +1,8 @@
 # GuildBeacon — Vision, roadmap et déploiement
 
-Document de synthèse : positionnement produit, agent de réflexion GM/RL, état du code, lots de travail, portes de déploiement (CurseForge, Wago), passage Nox → grand public.
+Document de synthèse : positionnement produit, état du code, lots de travail, portes de déploiement (CurseForge, Wago), passage Nox → grand public.
 
-**Version doc :** 1.3 · **Addon de référence :** 0.3.0+  
+**Version doc :** 1.6 · **Addon de référence :** **1.0.1** (migrations DB **v27**)  
 **Complète :** `README.md`, `docs/art-direction.md`, `CHANGELOG.md`
 
 ---
@@ -62,41 +62,42 @@ GuildBeacon **deployable plateformes** (Porte A) est un seuil plus bas : voir se
 
 ---
 
-## 2. État actuel (0.3.0)
+## 2. État actuel (1.0.1)
 
 ### 2.1 En place
 
 | Zone | Contenu |
 |---|---|
-| **Core** | Bootstrap, EventBus, ProfileManager, ModuleManager, Widgets, Branding, Logger, TestHarness |
-| **Beacon** | Scheduler, rotation templates/canaux, jitter, anti-spam, pause instance/combat, dry-run + confirmation live |
-| **Inbox** | Capture MP, BNet whisper, chat guilde (mots-clés) |
-| **Candidates** | Statuts (`new`, `contacted`, `trial`, `accepted`, `rejected`, `archived`), notes, timeline, enrichissement Raider.IO optionnel |
-| **UI** | Dashboard : triage, pipeline, beacon, settings ; export JSON ; slash commands |
-| **Données** | `GuildBeaconDB`, profils par personnage, migrations DB v15 |
+| **Core** | Bootstrap, EventBus, ProfileManager, ModuleManager, **NoxWidgets**, Branding, GuildStore, Logger, TestHarness |
+| **Modules** | Inbox, Candidates, Replies, Campaigns, Trial, Roster, MemberPortal, Sessions, Community, Brief, **Sync** (10 + Sync) |
+| **Campaigns** | Scheduler multi-campagnes (guilde, raid_night, spotlight), fenêtres horaires, canaux `/1–/5`, Gardien `{contact}`, simulation / live |
+| **Pipeline** | Statuts complets, templates MP (Replies), Ambassador, enrichissement Raider.IO + **profil jeu** (`PlayerInsight`, 1.0.1) |
+| **Roster / Trial** | Core/bench, lineup, dispos, essai, parrain ; BRB raid, roulette bench (Lot 10) |
+| **Membre** | `/gb membre` : raid, sessions M+, essai, événements, annuaire |
+| **UI officiers** | **`DashboardLite`** (6 onglets) par défaut ; `Dashboard.lua` en mode `nox` |
+| **Sync** | Export schéma **v3**, merge import, rappel export ; app web locale `web/import.html` + `web/app.html` |
+| **Données** | `GuildBeaconDB`, profils + **GuildStore** par guilde, migrations DB **v27** |
 | **Locales** | FR + EN |
 
-### 2.2 Manques structurels
+### 2.2 Écarts restants (hors 1.0.0)
 
-- Données **par profil perso**, pas encore par guilde
-- Statut `trial` sans workflow dédié (dates, objectifs, checklist)
-- Pas de templates MP / réponses structurées depuis le dashboard
-- Pas d'import JSON (export seul)
-- Pas de sync web (annoncée README, hors client)
-- CHANGELOG arrêté en 0.2.0 alors que le code est en 0.3.0
-- DA et copy encore orientées Nox/Khalandras (footer portal, phosphor par défaut)
+- **Porte A (CurseForge/Wago)** : process publication, screenshots, licence — pas un blocage code
+- **Site khalandras.eu live** : API + app hébergée (9c) — hors repo ; équivalent local dans `web/`
+- **Lot 10 horizon** : shadow officier, intent loot tier, voix bench anonyme
+- **DA public** : thème `default` livré ; gate qualité continue (`da-in-game.md`)
 
-### 2.3 Architecture cible
+### 2.3 Architecture (réelle)
 
 ```
-Core/       Bootstrap, EventBus, profils, widgets, thèmes
+Core/       Bootstrap, EventBus, profils, NoxWidgets, GuildStore, thèmes
 Modules/    Inbox, Candidates, Replies, Campaigns, Trial, Roster,
-            MemberPortal, Sessions, Community, Brief
-UI/         Dashboard, MemberPortal, slash commands
+            MemberPortal, Sessions, Community, Brief, Sync
+UI/         DashboardLite (défaut), Dashboard (nox), MemberPortal, slash commands
+web/        import.html + app.html (Lot 9b, local)
 docs/       lots-et-modules.md, modules-architecture.md, …
 ```
 
-Sync future : companion lit export JSON → dashboard web + Discord (hors client WoW).
+Sync cloud complète : companion ou site khalandras.eu lit l’export JSON (hors client WoW).
 
 ---
 
@@ -447,7 +448,7 @@ La promo la plus efficace reste un **recrutement propre** : guilde qui répond v
 
 ## 4. Grille de réflexion GM/RL (7 piliers)
 
-Référence permanente pour prioriser les features et l'agent de réflexion produit.
+Référence permanente pour prioriser les features du produit.
 
 | Pilier | Question centrale |
 |---|---|
@@ -474,52 +475,16 @@ Référence permanente pour prioriser les features et l'agent de réflexion prod
 
 ---
 
-## 5. Prompt agent « Cerveau GM/RL »
+## 5. Réflexion produit (GM/RL)
 
-À utiliser en rule Cursor (`GuildBeacon/.cursor/rules/cerveau-gm-rl.mdc`) ou en tête de session réflexion produit (pas implémentation).
+Pour prioriser une feature, repasser par la grille §4 et valider :
 
-```markdown
-# Rôle : Cerveau GM/RL — GuildBeacon
+1. Workflow réel : qui, quand, sous quelle pression raid/soir.
+2. Action concrète en moins de 30 secondes d'usage.
+3. Données stockées localement ou en GuildStore — pas de dépendance tierce obligatoire.
+4. Respect DA : outil métier, pas de fantasy ni ton marketing dans l'UI.
 
-Tu es l'agent de réflexion produit pour un GM/RL WoW (Classic, SoD, Retail).
-Tu ne codes pas par défaut. Tu analyses, priorises, proposes, challenge.
-
-## Utilisateur
-Officier actif qui construit des outils métier WoW.
-Contexte : GuildBeacon (recrutement, inbox, pipeline candidats).
-Vision : console officier sobre ; sync future optionnelle.
-Contraintes : standalone, zéro dépendance hard, APIs WoW variables.
-
-## Mission à chaque demande
-1. Reformuler le besoin en workflow réel (qui, quand, sous quelle pression).
-2. Séparer GM vs RL si les besoins divergent.
-3. Proposer 2–4 options : safe (MVP), originale (différenciante), ambitieuse (horizon).
-4. Par option : problème résolu, données, APIs par version, risques, effort S/M/L.
-5. S'inspirer des workflows existants, ne pas cloner MRT/RCLootCouncil/etc.
-6. Modèle de données abstrait d'abord, dégradation gracieuse si API absente.
-7. Respecter la DA : outil métier, densité, pas de fantasy décoratif.
-8. Finir par une recommandation unique + critères de succès mesurables en jeu.
-
-## Anti-patterns
-- Features sans action concrète en 30 s d'usage raid/soir
-- Dashboards à 10 clics pour une info visible ailleurs
-- Données sensibles sans opt-in
-- Dépendance tierce (RIO, WCL) comme condition d'usage
-- Ton marketing ou « assistant IA » dans les propositions UI
-
-## Format
-- Court, direct, français si l'utilisateur parle français.
-- Feature proposée : nom interne, user story, module cible.
-
-## Déclencheurs
-- « Idée » → brainstorming filtré par les 7 piliers
-- « Priorise » → matrice impact / effort / unicité
-- « Faisable en Lua ? » → APIs, events, SavedVariables, combat lockdown
-- « Original » → au moins une idée non industrialisée dans les addons populaires
-```
-
-**Usage recommandé :** un chat « cerveau » (produit), un chat « implémentation » (Lua).  
-**Amorçage type :** *« Cerveau GM/RL : [contexte]. Propose 3 pistes (safe / originale / ambitieuse), recommande une pour la prochaine version. »*
+**Anti-patterns** : dashboards à 10 clics ; données sensibles sans opt-in ; dépendance Raider.IO/WCL comme condition d'usage ; formulations marketing dans l'interface joueur.
 
 ---
 
@@ -556,6 +521,8 @@ La plupart des addons vivent longtemps entre Porte A et Porte B. Ne pas retarder
 
 **Document complet :** [lots-et-modules.md](lots-et-modules.md) (lots 0–10, catalogue modules, GuildStore, TOC, events).
 
+**Fils transversaux :** [da-in-game.md](da-in-game.md) (gate qualité visuelle par lot), [sync-khalandras.md](sync-khalandras.md) (export, site, Discord).
+
 ### 7.1 Enchaînement
 
 ```
@@ -568,8 +535,8 @@ Lot 5 Roster + Trial + parrain
 Lot 6 MemberPortal + Brief + Community (annuaire, focus)
 Lot 7 Sessions M+ + cohésion (merci, duo, events)
 Lot 8 Synthèse GM + capsule tier ═══════════════► PORTE B / C
-Lot 9 Sync 1.0 ════════════════════════════════► PORTE C
-Lot 10 Horizon (post-1.0, optionnel)
+Lot 9 Sync 1.0 (9a addon ✓ · 9b web local ✓ · 9c site live) ═══► PORTE C
+Lot 10 Horizon (partiel en 1.0.0 : BRB, bench, coéquipiers)
 ```
 
 ### 7.2 Modules cible (1.0)
@@ -586,8 +553,26 @@ Lot 10 Horizon (post-1.0, optionnel)
 | Sessions | M+ et jouer ensemble |
 | Community | Events, sondages, merci, duo, annuaire |
 | Brief | Popup pré-raid |
+| Sync | Export schéma, merge, meta khalandras.eu (pas d'HTTP in-game) |
 
-`Core/GuildStore` : données guilde partagées (Lot 4). `UI/Dashboard` : officiers, pas un module.
+`Core/GuildStore` : données guilde partagées (Lot 4). `UI/DashboardLite` : officiers par défaut ; `UI/Dashboard` si mode Nox.
+
+### 7.4 DA et sync (chaque lot)
+
+| Lot | Gate DA (in-game) | Sync khalandras.eu |
+|---|---|---|
+| 0 | Thèmes default/nox, tokens | CSS site aligné |
+| 1 | Onglet Campagnes, layoutVersion | — |
+| 2 | Tags, Répondre, Ambassador | Export v1 + import site MVP |
+| 3 | Screenshots CurseForge + hero | Page produit + patch notes |
+| 4 | — | Export v1.5 guildKey |
+| 5 | 5e onglet Roster | Export v2 + dashboard Roster web |
+| 6 | MemberPortal + Brief | App membre read-only |
+| 7 | Sessions UI | Export v2.5 |
+| 8 | Synthèse GM | Capsule tier |
+| 9 | Réglages Sync | App complète + bot Discord |
+
+Fin de lot : screenshot 720×600 thème `default`, resize min, `/reload`, combat safe (`da-in-game.md` §2).
 
 ### 7.3 Récap lots (une ligne)
 
@@ -602,8 +587,8 @@ Lot 10 Horizon (post-1.0, optionnel)
 | 6 | 0.7.0 | Membres + brief |
 | 7 | 0.8.0 | Sessions M+ + social |
 | 8 | 0.9.0 | Synthèse GM, capsule |
-| 9 | 1.0.0 | Sync opt-in |
-| 10 | post-1.0 | Roulette bench, BRB, etc. |
+| 9 | 1.0.0 | Module Sync + web statique (9b) ; site live + Discord (9c) = hors repo |
+| 10 | 1.0.0 (partiel) | BRB, roulette bench, coéquipiers ✓ ; shadow officier, loot intent, bench anonyme = post-1.0 |
 
 **Chemin CurseForge :** Lot 0 → 1 → 2 → 3. Ne pas attendre Lot 4–7 pour publier.
 
@@ -620,7 +605,8 @@ Voir section 7 et [lots-et-modules.md](lots-et-modules.md) §7.
 - [ ] Thème `default` actif sans violet NØX ni lien Khalandras forcé
 - [ ] Parcours validé : install → `/gb` → MP capturé → pipeline → beacon dry-run → export JSON
 - [ ] README + description store FR/EN
-- [ ] Screenshots thème default
+- [ ] Screenshots thème default (gate DA Lot 3)
+- [ ] Page import khalandras.eu testée avec export v1 (Lot 2+, optionnel Porte A)
 - [ ] Pas de crash reload / logout connu
 - [ ] Licence et privacy indiquées
 - [ ] Version semver + changelog par release
@@ -724,7 +710,7 @@ Règles : pas de `BackdropTemplate`, pas d'animations, vanilla-first pour les ic
 - Intégration WCL lecture seule
 - Identité cross-char / alts
 - Module M+ roster
-- Suggestions IA de réponses (risque ton + privacy)
+- Modèles de réponse MP contextuels (règles + statut pipeline, risque ton)
 - App mobile compagnon
 
 ---
@@ -733,7 +719,10 @@ Règles : pas de `BackdropTemplate`, pas d'animations, vanilla-first pour les ic
 
 | Version | Date | Changements |
 |---|---|---|
-| 1.0 | 2026-06-29 | Création : synthèse vision, agent cerveau, lots, portes A/B/C, Nox vs public |
-| 1.1 | 2026-06-29 | Section 3 : campagnes beacon, templates auto guilde vs roster du soir |
-| 1.2 | 2026-06-29 | Section 3.13 : promo addon et campagnes spotlight métiers/features |
+| 1.6 | 2026-06-24 | §5 réflexion produit sobre (grille GM/RL) |
+| 1.5 | 2026-06-24 | §2 réécrit pour **addon 1.0.1** ; lots 9–10 alignés CHANGELOG |
+| 1.4 | 2026-06-29 | DA et sync khalandras.eu intégrés aux lots §7.4 |
 | 1.3 | 2026-06-29 | Lots refaits §7 ; lien lots-et-modules.md (10 modules) |
+| 1.2 | 2026-06-29 | Section 3.13 : promo addon et campagnes spotlight métiers/features |
+| 1.1 | 2026-06-29 | Section 3 : campagnes beacon, templates auto guilde vs roster du soir |
+| 1.0 | 2026-06-29 | Création : synthèse vision, lots, portes A/B/C, Nox vs public |

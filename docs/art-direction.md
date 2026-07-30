@@ -2,8 +2,8 @@
 
 Document de référence pour l’addon WoW, le site **khalandras.eu/guildbeacon** et tout produit satellite (dashboard web, Discord, exports).
 
-**Version doc :** 2.0 · **Addon :** 0.3.0+  
-**Source de vérité code :** `Core/Branding.lua`, `Core/Widgets.lua`, `UI/Dashboard.lua`
+**Version doc :** 2.1 · **Addon :** **1.0.1**  
+**Source de vérité code :** `Core/Branding.lua`, `Core/NoxWidgets.lua` (`GB.UI.Widgets`), `UI/DashboardLite.lua`
 
 ---
 
@@ -268,7 +268,7 @@ Les candidats exportés (`/gb export`) alimenteront le dashboard khalandras.eu. 
 ## 8. Anti-patterns (interdits)
 
 - Palette arc-en-ciel sur les statuts hors sémantique définie.
-- Boutons custom qui ne ressemblent plus à WoW **sauf** le design system `Widgets.lua` validé.
+- Boutons custom qui ne ressemblent plus à WoW **sauf** le design system `NoxWidgets.lua` (`GB.UI.Widgets`) validé.
 - Glyphe `◈` ou tout caractère non rendu par les fonts WoW.
 - `BackdropTemplate` / `SetBackdrop` sur les frames addon (carré magenta).
 - Texte marketing criard dans l’UI (« SUPER RECRUTEMENT !!! »).
@@ -283,9 +283,9 @@ Les candidats exportés (`/gb export`) alimenteront le dashboard khalandras.eu. 
 | Priorité | Élément | Notes |
 |---|---|---|
 | P1 | Favicon SVG bicolore | `G` or + point bordeaux |
-| P1 | Screenshot officiel dashboard | Page khalandras.eu |
+| P1 | Screenshot officiel dashboard | Page khalandras.eu ; gate par lot → `da-in-game.md` |
 | P2 | Sync visuelle KhalandrasUICore | Texture accent partagée |
-| P2 | Thème web dashboard | CSS variables ci-dessus |
+| P2 | Thème web dashboard | CSS variables §6 ; phasage → `sync-khalandras.md` |
 | P3 | Sons discrets (nouveau MP) | Optionnel, désactivé par défaut |
 
 ---
@@ -295,7 +295,7 @@ Les candidats exportés (`/gb export`) alimenteront le dashboard khalandras.eu. 
 | Fichier | Contenu DA |
 |---|---|
 | `Core/Branding.lua` | Tokens `gold`, `bordeaux`, `muted` ; `Title()` |
-| `Core/Widgets.lua` | `STATUS_COLORS`, backdrops, tabs, rows, badges |
+| `Core/NoxWidgets.lua` | `STATUS_COLORS`, backdrops, tabs, rows, badges (`GB.UI.Widgets`) |
 | `UI/Dashboard.lua` | Layout, status bar, master–detail |
 | `GuildBeacon.toc` | Titre coloré addon list |
 | `.cursor/rules/git-release-patchnotes.mdc` | Couleurs Discord |
@@ -306,6 +306,7 @@ Les candidats exportés (`/gb export`) alimenteront le dashboard khalandras.eu. 
 
 | Version | Date | Changements |
 |---|---|---|
-| 1.0 | 2025-06-24 | Création initiale — post refonte dashboard v0.3.0 |
-| 2.0 | 2025-06-24 | DA NØX alignée code : tokens abyss/phosphor, layout chaîné, maquette canvas |
+| 2.2 | 2026-06-24 | Addon **1.0.1** ; `NoxWidgets.lua`, `DashboardLite` |
 | 2.1 | 2026-06-29 | Chrome campagnes ; maquette détaillée → `docs/dashboard-maquette.md` |
+| 2.0 | 2025-06-24 | DA NØX alignée code : tokens abyss/phosphor, layout chaîné, maquette canvas |
+| 1.0 | 2025-06-24 | Création initiale — post refonte dashboard v0.3.0 |

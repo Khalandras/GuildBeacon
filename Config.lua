@@ -4,41 +4,167 @@ GuildBeacon = GuildBeacon or {}
 local GB = GuildBeacon
 
 GB.ADDON_NAME = "GuildBeacon"
-GB.Version = "0.3.5"
+GB.Version = "1.1.0"
 
-GB.DEFAULTS = {
-    beacon = {
-        enabled = false,
-        intervalMinutes = 15,
-        jitterMinutes = 3,
-        minSecondsBetweenPosts = 300,
+local function DefaultGuildCampaign()
+    return {
+        id = "guild",
+        type = "guild",
+        label = "Recrutement guilde",
+        enabled = true,
+        intervalMinutes = 60,
+        jitterMinutes = 5,
         channels = { "guild" },
+        rotateChannels = false,
         templates = {
             {
                 id = "default",
                 label = "Recrutement",
-                body = "[{guild}] Nous recrutons ! MP {player} ou repondez ici pour candidater.",
+                body = "[{guild}] 4/9 MM | Fin des PU, roster stable en finition | Recrute DPS distant (AUG • Equi • Autre) / Heal (hors Druide/Sham) | Jeu/Dim 20h45-23h30 | MP {contact}",
             },
             {
                 id = "raid",
                 label = "Raid",
-                body = "[{guild}] Recrutement raid : MP pour infos, spec et dispo.",
+                body = "[{guild}] Recrutement raid : MP {contact} pour infos, spec et dispo.",
             },
         },
-        activeTemplateId = "default",
         rotateTemplates = true,
-        rotateChannels = true,
-        onlyWhenOfficer = true,
-        minOfficerRank = 1,
-        pauseInInstance = true,
-        pauseInCombat = true,
-        dryRun = true,
-        livePostConfirmed = false,
+        activeTemplateId = "default",
+        antiSpam = {
+            minSecondsBetweenPosts = 600,
+            allowRepeatAfter = 0,
+            maxPostsPerDay = 8,
+        },
+        window = { mode = "always" },
         state = {
             templateIndex = 1,
             channelIndex = 1,
             lastPostedAt = 0,
             lastPostedBody = "",
+            postsToday = 0,
+            postsDayKey = "",
+            completePostedToday = false,
+        },
+    }
+end
+
+local function DefaultRaidNightCampaign()
+    return {
+        id = "raid_night",
+        type = "raid_night",
+        label = "Roster du soir",
+        enabled = false,
+        onlyWhenLineupActive = true,
+        intervalMinutes = 20,
+        jitterMinutes = 2,
+        channels = { "guild" },
+        rotateChannels = false,
+        templates = {
+            {
+                id = "needs",
+                label = "Manques",
+                body = "[{guild}] Ce soir {raid_time} : il nous manque {needs_short}. MP {contact} si dispo (trial ok).",
+                conditions = { rosterNotFull = true },
+            },
+            {
+                id = "complete",
+                label = "Complet",
+                body = "[{guild}] Roster complet pour ce soir {raid_time}. Merci a tous.",
+                conditions = { rosterFull = true },
+            },
+        },
+        rotateTemplates = false,
+        activeTemplateId = "needs",
+        antiSpam = {
+            minSecondsBetweenPosts = 900,
+            allowRepeatAfter = 1200,
+            maxPostsPerDay = 6,
+        },
+        window = { mode = "raid_calendar" },
+        state = {
+            templateIndex = 1,
+            channelIndex = 1,
+            lastPostedAt = 0,
+            lastPostedBody = "",
+            postsToday = 0,
+            postsDayKey = "",
+            completePostedToday = false,
+        },
+    }
+end
+
+local function DefaultSpotlightCampaign()
+    return {
+        id = "spotlight",
+        type = "spotlight",
+        label = "Spotlight",
+        enabled = false,
+        intervalMinutes = 10080,
+        jitterMinutes = 60,
+        channels = { "guild" },
+        rotateChannels = false,
+        templates = {
+            {
+                id = "feature",
+                label = "Feature",
+                body = "[{guild}] {addon_name} aide les officiers : inbox, pipeline, campagnes. {addon_url}",
+            },
+        },
+        rotateTemplates = false,
+        activeTemplateId = "feature",
+        antiSpam = { minSecondsBetweenPosts = 3600, maxPostsPerDay = 1 },
+        window = { mode = "always" },
+        state = {
+            templateIndex = 1,
+            channelIndex = 1,
+            lastPostedAt = 0,
+            lastPostedBody = "",
+            postsToday = 0,
+            postsDayKey = "",
+        },
+    }
+end
+
+GB.DEFAULTS = {
+    campaigns = {
+        enabled = false,
+        dryRun = true,
+        livePostConfirmed = false,
+        quietMode = false,
+        onlyWhenOfficer = true,
+        minOfficerRank = 1,
+        pauseInInstance = true,
+        pauseInCombat = true,
+        contact = "",
+        guildDisplayName = "",
+        raidName = "",
+        addonUrl = "",
+        beaconLeader = "",
+        shadowOfficer = false,
+        helpersEnabled = true,
+        helpers = {},
+        guardian = {
+            enabled = false,
+            officers = {},
+            index = 1,
+        },
+        lineupTonight = {
+            enabled = false,
+            raidTime = "20:30",
+            needs = { tank = false, heal = false, melee = false, range = false },
+        },
+        raidCalendar = {
+            raidDay = 3,
+            windowStart = "18:30",
+            windowEnd = "20:30",
+        },
+        list = {
+            DefaultGuildCampaign(),
+            DefaultRaidNightCampaign(),
+            DefaultSpotlightCampaign(),
+        },
+        state = {
+            postHistory = {},
         },
     },
     inbox = {
@@ -47,6 +173,7 @@ GB.DEFAULTS = {
         captureGuildChat = true,
         guildKeywords = { "recrute", "recruit", "candidature", "apply", "mp", "whisper" },
         maxEntries = 300,
+        soundOnWhisper = false,
     },
     candidates = {
         enabled = true,
@@ -54,9 +181,20 @@ GB.DEFAULTS = {
         defaultStatus = "new",
         enrichRaiderIO = true,
         autoEnrichOnMessage = true,
+        staleDays = 5,
+        autoArchiveAcceptedDays = 14,
+        trialGoalRaids = 3,
+    },
+    replies = {
+        enabled = true,
+        templates = {},
+    },
+    recruitment = {
+        discordInviteUrl = "",
     },
     ui = {
         dashboardMode = "lite",
+        theme = "default",
         dashboardScale = 1,
         frameWidth = 720,
         frameHeight = 560,
@@ -67,11 +205,98 @@ GB.DEFAULTS = {
         searchQuery = "",
         diagnosticsOpen = false,
         framePoint = nil,
+        selectedCampaignId = "guild",
         sortBy = "recent",
+        onboardingSeen = false,
+        onboardingChecks = {},
+        campaignWizardDone = false,
+        triageFilter = "all",
+        footerUrl = "",
+        minimapHide = false,
+        minimapAngle = 220,
+        rosterFilter = "all",
+        rosterSelectedKey = nil,
+        memberOnboardingSeen = false,
+        briefLastShown = nil,
+        staleReminderShown = nil,
     },
+    brief = {
+        enabled = true,
+    },
+    sync = {
+        khalandrasOptIn = false,
+        exportReminderDays = 7,
+        lastExportAt = 0,
+        lastReminderAt = 0,
+        siteUrl = "https://khalandras.eu/guildbeacon/import",
+        promoOptIn = false,
+    },
+    useGuildStore = true,
 }
 
-GB.DB_VERSION = 16
+GB.DB_VERSION = 31
+
+local function DeepCopy(value)
+    if type(value) ~= "table" then
+        return value
+    end
+    local copy = {}
+    for k, v in pairs(value) do
+        copy[k] = DeepCopy(v)
+    end
+    return copy
+end
+
+function GB.MigrateBeaconToCampaigns(profile)
+    if not profile or profile.campaigns then
+        return
+    end
+    local beacon = profile.beacon
+    if not beacon then
+        profile.campaigns = DeepCopy(GB.DEFAULTS.campaigns)
+        return
+    end
+    local guild = DefaultGuildCampaign()
+    guild.enabled = true
+    guild.intervalMinutes = beacon.intervalMinutes or guild.intervalMinutes
+    guild.jitterMinutes = beacon.jitterMinutes or guild.jitterMinutes
+    guild.channels = beacon.channels or guild.channels
+    guild.rotateChannels = beacon.rotateChannels
+    guild.templates = beacon.templates or guild.templates
+    guild.rotateTemplates = beacon.rotateTemplates
+    guild.activeTemplateId = beacon.activeTemplateId or guild.activeTemplateId
+    guild.antiSpam.minSecondsBetweenPosts = beacon.minSecondsBetweenPosts or guild.antiSpam.minSecondsBetweenPosts
+    if beacon.state then
+        guild.state.templateIndex = beacon.state.templateIndex or 1
+        guild.state.channelIndex = beacon.state.channelIndex or 1
+        guild.state.lastPostedAt = beacon.state.lastPostedAt or 0
+        guild.state.lastPostedBody = beacon.state.lastPostedBody or ""
+    end
+    profile.campaigns = {
+        enabled = beacon.enabled == true,
+        dryRun = beacon.dryRun ~= false,
+        livePostConfirmed = beacon.livePostConfirmed == true,
+        onlyWhenOfficer = beacon.onlyWhenOfficer ~= false,
+        minOfficerRank = beacon.minOfficerRank or 1,
+        pauseInInstance = beacon.pauseInInstance ~= false,
+        pauseInCombat = beacon.pauseInCombat ~= false,
+        contact = "",
+        raidName = "",
+        addonUrl = "",
+        lineupTonight = {
+            enabled = false,
+            raidTime = "20:30",
+            needs = { tank = false, heal = false, melee = false, range = false },
+        },
+        list = {
+            guild,
+            DefaultRaidNightCampaign(),
+        },
+        state = {
+            postHistory = (beacon.state and beacon.state.postHistory) or {},
+        },
+    }
+end
 
 function GB.MigrateDB(db)
     if not db then
@@ -251,5 +476,277 @@ function GB.MigrateDB(db)
             profile.ui.layoutVersion = 12
         end
         db.version = 16
+    end
+    if db.version < 17 then
+        for _, profile in pairs(db.profiles or {}) do
+            GB.MigrateBeaconToCampaigns(profile)
+            profile.ui = profile.ui or {}
+            if profile.ui.selectedCampaignId == nil then
+                profile.ui.selectedCampaignId = "guild"
+            end
+        end
+        db.version = 17
+    end
+    if db.version < 18 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.ui = profile.ui or {}
+            if profile.ui.lastTab == "beacon" then
+                profile.ui.lastTab = "campaigns"
+            end
+        end
+        db.version = 18
+    end
+    if db.version < 19 then
+        for _, profile in pairs(db.profiles or {}) do
+            if GB.Internal.GuildStore and GB.Internal.GuildStore.MigrateProfile then
+                GB.Internal.GuildStore:MigrateProfile(profile)
+            end
+            profile.ui = profile.ui or {}
+            if profile.ui.onboardingSeen == nil then
+                profile.ui.onboardingSeen = false
+            end
+            if profile.ui.footerUrl == nil then
+                profile.ui.footerUrl = ""
+            end
+            profile.campaigns = profile.campaigns or {}
+            profile.campaigns.raidCalendar = profile.campaigns.raidCalendar or {
+                raidDay = 3,
+                windowStart = "18:30",
+                windowEnd = "20:30",
+            }
+            for _, camp in ipairs(profile.campaigns.list or {}) do
+                if not camp.window then
+                    camp.window = { mode = camp.type == "raid_night" and "raid_calendar" or "always" }
+                end
+            end
+            local hasSpotlight = false
+            for _, camp in ipairs(profile.campaigns.list or {}) do
+                if camp.id == "spotlight" then
+                    hasSpotlight = true
+                    break
+                end
+            end
+            if not hasSpotlight then
+                profile.campaigns.list[#profile.campaigns.list + 1] = DefaultSpotlightCampaign()
+            end
+        end
+        db.version = 19
+    end
+    if db.version < 20 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.ui = profile.ui or {}
+            if profile.ui.memberOnboardingSeen == nil then
+                profile.ui.memberOnboardingSeen = false
+            end
+            profile.brief = profile.brief or { enabled = true }
+            if GB.Modules.Community and GB.Modules.Community.Store then
+                GB.Modules.Community.Store:EnsureDefaults()
+            end
+        end
+        db.version = 20
+    end
+    if db.version < 21 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.sync = profile.sync or {
+                khalandrasOptIn = false,
+                exportReminderDays = 7,
+                lastExportAt = 0,
+                lastReminderAt = 0,
+                siteUrl = "https://khalandras.eu/guildbeacon/import",
+                promoOptIn = false,
+            }
+        end
+        db.version = 21
+    end
+    if db.version < 22 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.candidates = profile.candidates or {}
+            if profile.candidates.staleDays == nil then
+                profile.candidates.staleDays = 5
+            end
+            if profile.candidates.autoArchiveAcceptedDays == nil then
+                profile.candidates.autoArchiveAcceptedDays = 14
+            end
+            local store = profile.candidateStore
+            if store and store.people then
+                for key, person in pairs(store.people) do
+                    person.key = person.key or key
+                    if person.status == "contacted" and not person.contactedAt then
+                        person.contactedAt = person.firstSeen
+                    end
+                    if person.status == "trial" and not person.trialStartedAt then
+                        person.trialStartedAt = person.trial and person.trial.startAt or person.firstSeen
+                    end
+                    if person.status == "accepted" and not person.acceptedAt then
+                        person.acceptedAt = person.lastSeen
+                    end
+                end
+            end
+        end
+        db.version = 22
+    end
+    if db.version < 23 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.ui = profile.ui or {}
+            profile.ui.layoutVersion = 13
+        end
+        db.version = 23
+    end
+    if db.version < 24 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.ui = profile.ui or {}
+            profile.ui.theme = profile.ui.theme or "default"
+            profile.inbox = profile.inbox or {}
+            if profile.inbox.soundOnWhisper == nil then
+                profile.inbox.soundOnWhisper = false
+            end
+            profile.campaigns = profile.campaigns or {}
+            if profile.campaigns.quietMode == nil then
+                profile.campaigns.quietMode = false
+            end
+        end
+        db.version = 24
+    end
+    if db.version < 25 then
+        for _, profile in pairs(db.profiles or {}) do
+            if profile.useGuildStore == nil then
+                profile.useGuildStore = true
+            end
+            if GB.Internal.GuildStore and GB.Internal.GuildStore.MigrateProfile then
+                GB.Internal.GuildStore:MigrateProfile(profile)
+            end
+            profile.community = profile.community or {}
+            profile.community.polls = profile.community.polls or {}
+            profile.community.duoSuggestions = profile.community.duoSuggestions or {}
+        end
+        db.version = 25
+    end
+    if db.version < 26 then
+        local oldDefaults = {
+            "[{guild}] Nous recrutons ! MP {contact} ou repondez ici pour candidater.",
+            "[{guild}] Nous recrutons ! MP {player} ou repondez ici pour candidater.",
+        }
+        local newDefault = "[{guild}] 4/9 MM | Fin des PU, roster stable en finition | Recrute DPS distant (AUG • Equi • Autre) / Heal (hors Druide/Sham) | Jeu/Dim 20h45-23h30 | MP {contact}"
+        for _, profile in pairs(db.profiles or {}) do
+            profile.campaigns = profile.campaigns or {}
+            for _, camp in ipairs(profile.campaigns.list or {}) do
+                if camp.id == "guild" and camp.templates then
+                    for _, tpl in ipairs(camp.templates) do
+                        if tpl.id == "default" then
+                            for _, oldBody in ipairs(oldDefaults) do
+                                if tpl.body == oldBody then
+                                    tpl.body = newDefault
+                                    break
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        db.version = 26
+    end
+    if db.version < 27 then
+        for _, profile in pairs(db.profiles or {}) do
+            local campaigns = profile.campaigns
+            if campaigns and campaigns.guildDisplayName then
+                local name = campaigns.guildDisplayName
+                if #name > 48 or name:find("{", 1, true) or name:find("|", 1, true) or name:find("\n", 1, true) then
+                    campaigns.guildDisplayName = ""
+                end
+            end
+        end
+        db.version = 27
+    end
+    if db.version < 28 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.ui = profile.ui or {}
+            if profile.ui.onboardingChecks == nil then
+                profile.ui.onboardingChecks = {}
+            end
+            if profile.ui.campaignWizardDone == nil then
+                profile.ui.campaignWizardDone = profile.ui.onboardingSeen == true
+            end
+            if profile.ui.triageFilter == nil then
+                profile.ui.triageFilter = "all"
+            end
+        end
+        db.version = 28
+    end
+    if db.version < 29 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.campaigns = profile.campaigns or {}
+            if profile.campaigns.beaconLeader == nil then
+                profile.campaigns.beaconLeader = ""
+            end
+            if profile.campaigns.shadowOfficer == nil then
+                profile.campaigns.shadowOfficer = false
+            end
+            profile.ui = profile.ui or {}
+            if profile.ui.guidedTests == nil then
+                profile.ui.guidedTests = {}
+            end
+        end
+        db.version = 29
+    end
+    if db.version < 30 then
+        local function ensureCampaignPresets(campaigns)
+            if type(campaigns) ~= "table" or type(campaigns.list) ~= "table" then
+                return
+            end
+            for _, camp in ipairs(campaigns.list) do
+                camp.templates = camp.templates or {}
+                if #camp.templates == 0 then
+                    camp.templates[1] = { id = "default", label = "Recrutement", body = "" }
+                end
+                for i, tpl in ipairs(camp.templates) do
+                    if not tpl.id or tpl.id == "" then
+                        tpl.id = "preset" .. i
+                    end
+                    if not tpl.label or tpl.label == "" then
+                        tpl.label = tpl.id
+                    end
+                    tpl.body = tpl.body or ""
+                end
+                local active = camp.activeTemplateId
+                local found = false
+                for _, tpl in ipairs(camp.templates) do
+                    if tpl.id == active then
+                        found = true
+                        break
+                    end
+                end
+                if not found then
+                    camp.activeTemplateId = camp.templates[1].id
+                end
+            end
+        end
+        for _, profile in pairs(db.profiles or {}) do
+            ensureCampaignPresets(profile.campaigns)
+        end
+        for _, record in pairs(db.guildStores or {}) do
+            ensureCampaignPresets(record.campaigns)
+        end
+        db.version = 30
+    end
+    if db.version < 31 then
+        for _, profile in pairs(db.profiles or {}) do
+            profile.campaigns = profile.campaigns or {}
+            if profile.campaigns.helpers == nil then
+                profile.campaigns.helpers = {}
+            end
+            if profile.campaigns.helpersEnabled == nil then
+                profile.campaigns.helpersEnabled = true
+            end
+        end
+        for _, record in pairs(db.guildStores or {}) do
+            if record.campaigns then
+                record.campaigns.helpers = record.campaigns.helpers or {}
+                if record.campaigns.helpersEnabled == nil then
+                    record.campaigns.helpersEnabled = true
+                end
+            end
+        end
+        db.version = 31
     end
 end

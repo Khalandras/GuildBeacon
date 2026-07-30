@@ -32,12 +32,14 @@ local ROW_H = LAYOUT.ROW_H
 local ROW_POOL = LAYOUT.ROW_POOL
 local testLog = {}
 
-local TAB_IDS = { "triage", "pipeline", "beacon", "settings" }
+local TAB_IDS = { "triage", "pipeline", "campaigns", "roster", "overview", "settings" }
 
 local VALID_TABS = {
     triage = true,
     pipeline = true,
-    beacon = true,
+    campaigns = true,
+    roster = true,
+    overview = true,
     settings = true,
 }
 
@@ -45,6 +47,13 @@ local LEGACY_TAB_MAP = {
     inbox = "triage",
     candidates = "pipeline",
     candidats = "pipeline",
+    beacon = "campaigns",
+    campagnes = "campaigns",
+    roster = "roster",
+    effectif = "roster",
+    overview = "overview",
+    synthese = "overview",
+    ["synthèse"] = "overview",
     tests = "settings",
     test = "settings",
     config = "settings",
@@ -110,6 +119,12 @@ local function ReleaseDashboardFrame(frame)
     if not frame then
         return
     end
+    local name = frame.GetName and frame:GetName()
+    local widgets = W()
+    if widgets and widgets.ReleaseNamedDashboardFrame and name and name ~= "" and _G[name] == frame then
+        widgets:ReleaseNamedDashboardFrame(name)
+        return
+    end
     frame:Hide()
     frame:StopMovingOrSizing()
     frame:UnregisterAllEvents()
@@ -118,31 +133,17 @@ local function ReleaseDashboardFrame(frame)
     frame:SetScript("OnDragStart", nil)
     frame:SetScript("OnDragStop", nil)
     frame:SetScript("OnHide", nil)
-
-    for _, child in ipairs({ frame:GetChildren() }) do
-        child:Hide()
-        child:SetParent(nil)
-    end
-
-    for _, region in ipairs({ frame:GetRegions() }) do
-        if region.Hide then
-            region:Hide()
-        end
-        if region.SetParent then
-            region:SetParent(nil)
-        end
-    end
-
-    ClearFrameDecorations(frame)
     frame:ClearAllPoints()
-    frame:SetParent(nil)
+    frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10000, 10000)
 end
 
 local function NukeLegacyGlobalFrame(name)
-    local frame = _G[name]
-    if frame then
-        ReleaseDashboardFrame(frame)
+    local widgets = W()
+    if widgets and widgets.ReleaseNamedDashboardFrame then
+        widgets:ReleaseNamedDashboardFrame(name)
+        return
     end
+    ReleaseDashboardFrame(_G[name])
 end
 
 local function ClearDashboardRefs(self)
@@ -183,7 +184,34 @@ local function GetUI()
 end
 
 local function GetScheduler()
-    return GB.Modules.Beacon and GB.Modules.Beacon.Scheduler
+    local campaigns = GB.Modules.Campaigns
+    return campaigns and campaigns.Scheduler
+end
+
+local function GetCampaignStore()
+    return GB.Modules.Campaigns and GB.Modules.Campaigns.Store
+end
+
+local function GetCampaignConfig()
+    local store = GetCampaignStore()
+    return store and store:GetGlobal()
+end
+
+local function GetSelectedCampaignId()
+    local ui = GetUI()
+    return ui.selectedCampaignId or "guild"
+end
+
+local function SetSelectedCampaignId(id)
+    GetUI().selectedCampaignId = id
+end
+
+local function GetSelectedCampaign()
+    local store = GetCampaignStore()
+    if not store then
+        return nil
+    end
+    return store:GetCampaign(GetSelectedCampaignId()) or store:GetCampaignList()[1]
 end
 
 -- ---------------------------------------------------------------------------
@@ -222,11 +250,7 @@ function Dashboard:AppendLog(line)
 end
 
 function Dashboard:CanPostLive()
-    local config = GB.API:GetModuleConfig().beacon
-    if config.dryRun then
-        return true
-    end
-    return config.livePostConfirmed == true
+    return true
 end
 
 -- ---------------------------------------------------------------------------
@@ -284,6 +308,7 @@ end
 
 function Dashboard:InvalidateFrameIfStale()
     NukeLegacyGlobalFrame("GuildBeaconDashboard")
+    NukeLegacyGlobalFrame("GuildBeaconOfficerUI")
     if not self.frame then
         return
     end
@@ -340,7 +365,8 @@ function Dashboard:ApplyDetailLayout()
     local dw = L.detailW - 12
     local dh = L.paneH - 12
     local actionsH = 32
-    local headerH = 36
+    local trialH = self._trialBarHeight or 0
+    local headerH = 52 + (trialH > 0 and (trialH + 8) or 0)
     local gap = 8
     local blocksH = dh - headerH - actionsH - gap * 2
     local msgH = math.max(72, math.floor(blocksH * 0.44))
@@ -350,6 +376,13 @@ function Dashboard:ApplyDetailLayout()
     self.detailEmpty:SetWidth(dw - 24)
     AnchorTo(self.detailName, "TOPLEFT", self.detailPanel, "TOPLEFT", 10, -8)
     AnchorTo(self.detailMeta, "TOPLEFT", self.detailPanel, "TOPLEFT", 10, -26)
+    if self.detailTagsBar then
+        self.detailTagsBar:SetWidth(dw - 20)
+    end
+    if self.detailTrialBar and trialH > 0 then
+        self.detailTrialBar:SetWidth(dw - 20)
+        AnchorTo(self.detailTrialBar, "TOPLEFT", self.detailPanel, "TOPLEFT", 10, -50)
+    end
 
     local y = headerH
     self.detailMsgSection:SetSize(dw, msgH)
@@ -510,6 +543,7 @@ function Dashboard:EnsureFrame()
         ReleaseDashboardFrame(existing)
     end
     NukeLegacyGlobalFrame("GuildBeaconDashboard")
+    NukeLegacyGlobalFrame("GuildBeaconOfficerUI")
     ClearDashboardRefs(self)
 
     local widgets = W()
@@ -524,6 +558,7 @@ function Dashboard:EnsureFrame()
     ui.frameHeight = fh
 
     local f = CreateFrame("Frame", "GuildBeaconOfficerUI", UIParent)
+    f:Hide()
     f:SetSize(fw, fh)
     f:SetClipsChildren(false)
     ClearFrameDecorations(f)
@@ -651,7 +686,12 @@ function Dashboard:EnsureFrame()
     self.footerSigil:SetPoint("LEFT", 10, 0)
     local footerLeft = W():CreateMutedFontString(self.footer)
     footerLeft:SetPoint("LEFT", self.footerSigil, "RIGHT", 6, 0)
-    footerLeft:SetText(GB.L("FOOTER_PORTAL"))
+    local footerUrl = GetUI().footerUrl or ""
+    if footerUrl ~= "" then
+        footerLeft:SetText(footerUrl)
+    else
+        footerLeft:SetText("")
+    end
     local footerVer = W():CreateMutedFontString(self.footer)
     footerVer:SetPoint("RIGHT", -8, 0)
     footerVer:SetText(string.format("v%s", GB.Version or "?"))
@@ -688,14 +728,17 @@ function Dashboard:EnsureFrame()
         Dashboard._escapeRegistered = true
     end
 
+    f:Hide()
     return true
 end
 
 function Dashboard:BuildTabs(parent, mover)
     local tabs = {
         { id = "triage", label = GB.L("TAB_TRIAGE") },
-        { id = "pipeline", label = GB.L("TAB_PIPELINE") },
-        { id = "beacon", label = GB.L("TAB_BEACON") },
+        { id = "pipeline", label = GB.L("TAB_CANDIDATES") },
+        { id = "campaigns", label = GB.L("TAB_CAMPAIGNS") },
+        { id = "roster", label = GB.L("TAB_ROSTER") },
+        { id = "overview", label = GB.L("TAB_OVERVIEW") },
         { id = "settings", label = GB.L("TAB_SETTINGS") },
     }
     self.tabButtons = {}
@@ -722,6 +765,15 @@ function Dashboard:BuildDetailWidgets()
     self.detailStatus:SetPoint("LEFT", self.detailName, "RIGHT", 8, 0)
     self.detailMeta = W():CreateMutedFontString(p)
     self.detailMeta:SetPoint("TOPLEFT", 12, -30)
+
+    self.detailTagsBar = CreateFrame("Frame", nil, p)
+    self.detailTagsBar:SetPoint("TOPLEFT", 12, -46)
+    self.detailTagsBar:SetSize(260, 22)
+
+    self.detailTrialBar = CreateFrame("Frame", nil, p)
+    self.detailTrialBar:SetPoint("TOPLEFT", 12, -70)
+    self.detailTrialBar:SetSize(260, 80)
+    self.detailTrialBar:Hide()
 
     self.detailTestBadge = W():CreateMutedFontString(p)
     self.detailTestBadge:SetPoint("TOPRIGHT", -12, -10)
@@ -754,7 +806,7 @@ function Dashboard:BuildDetailWidgets()
     self.detailActions:SetSize(260, 28)
 
     self.detailWidgets = {
-        self.detailName, self.detailStatus, self.detailMeta, self.detailTestBadge,
+        self.detailName, self.detailStatus, self.detailMeta, self.detailTagsBar, self.detailTrialBar, self.detailTestBadge,
         self.detailMsgSection, self.detailNotesSection, self.detailTimelineSection,
         self.detailActions,
     }
@@ -794,6 +846,7 @@ function Dashboard:SubscribeEvents()
     end
     bus:Subscribe(Dashboard, "GUILDBEACON_INBOX_MESSAGE", refresh)
     bus:Subscribe(Dashboard, "GUILDBEACON_CANDIDATE_UPDATED", refresh)
+    bus:Subscribe(Dashboard, "GUILDBEACON_CAMPAIGN_POSTED", refresh)
     bus:Subscribe(Dashboard, "GUILDBEACON_BEACON_POSTED", refresh)
 end
 
@@ -825,7 +878,10 @@ function Dashboard:UpdateStatusBar()
     if not self.statusBeacon then
         return
     end
-    local config = GB.API:GetModuleConfig().beacon
+    local config = GetCampaignConfig()
+    if not config then
+        return
+    end
     local scheduler = GetScheduler()
     local store = GetStore()
     local stats = store and store:GetStats() or { new = 0, trial = 0 }
@@ -833,8 +889,15 @@ function Dashboard:UpdateStatusBar()
     local beaconColor = config.enabled and "|cff45c4b0" or "|cff6b6178"
     local modeColor = config.dryRun and "|cffd4af37" or "|cffc45c5c"
     local mode = config.dryRun and GB.L("BEACON_DRY_ON") or GB.L("BEACON_DRY_OFF")
-    self.statusBeacon:SetText(string.format("%s%s|r · %s%s|r",
-        beaconColor, config.enabled and GB.L("BEACON_ON_SHORT") or GB.L("BEACON_OFF_SHORT"),
+    local activeCount = 0
+    for _, campaign in ipairs(config.list or {}) do
+        if campaign.enabled then
+            activeCount = activeCount + 1
+        end
+    end
+    self.statusBeacon:SetText(string.format("%s%s|r · %d %s · %s%s|r",
+        beaconColor, config.enabled and GB.L("CAMPAIGNS_ON_SHORT") or GB.L("CAMPAIGNS_OFF_SHORT"),
+        activeCount, GB.L("CAMPAIGNS_ACTIVE_SHORT"),
         modeColor, mode))
 
     local cdSec = scheduler and scheduler:GetSecondsUntilNextPost() or 0
@@ -848,7 +911,7 @@ function Dashboard:UpdateStatusBar()
     self.statusStats:SetText(string.format(GB.L("STATUS_COUNTERS"),
         stats.new or 0, stats.trial or 0, store and store:GetUnreadCount() or 0))
 
-    if not config.dryRun and not config.livePostConfirmed then
+    if not config.dryRun then
         self.statusAlert:SetText(GB.L("STATUS_LIVE_ALERT"))
     else
         self.statusAlert:SetText("")
@@ -902,22 +965,23 @@ function Dashboard:RefreshList()
     local items = self:GetListItems()
     local selected = self:GetSelectedKey()
     local listH = (self.layout and self.layout.listPaneH) or 200
-    local contentH = math.max(listH, #items * (ROW_H + 2) + 4)
-    self.listContent:SetHeight(contentH)
+    local widgets = W()
 
     if #items == 0 then
         self.listEmpty:SetText(self:GetActiveTab() == "triage" and GB.L("INBOX_EMPTY") or GB.L("CANDIDATES_EMPTY"))
         self.listEmpty:Show()
+        self.listContent:SetHeight(listH)
     else
         self.listEmpty:Hide()
     end
 
+    local rowGap = 2
+    local y = 0
     for i = 1, ROW_POOL do
         local row = self.listRows[i]
         local item = items[i]
         if item then
             row:Show()
-            AnchorTo(row, "TOPLEFT", self.listContent, "TOPLEFT", 0, -((i - 1) * (ROW_H + 2)))
             local key = item.key
             local title, subtitle, badge
             if item.type == "message" and item.msg then
@@ -940,13 +1004,17 @@ function Dashboard:RefreshList()
             row.subtitle:SetText(subtitle)
             row.badge:SetText(badge or "")
             W():SetListRowSelected(row, key == selected)
+            local rowH = widgets and widgets:MeasureListRowHeight(row, ROW_H) or ROW_H
+            row:SetHeight(rowH)
+            AnchorTo(row, "TOPLEFT", self.listContent, "TOPLEFT", 0, -y)
+            y = y + rowH + rowGap
             row:SetScript("OnClick", function()
                 Dashboard:SelectItem(key, item.msg and item.msg.id)
             end)
             row:SetScript("OnMouseUp", function(_, button)
                 if button == "RightButton" and key then
                     Dashboard:SelectItem(key, item.msg and item.msg.id)
-                    Dashboard:ShowStatusMenu(key)
+                    Dashboard:ShowStatusMenu(key, item.msg and item.msg.id)
                 elseif button == "LeftButton" and IsShiftKeyDown() and key then
                     if W():CopyToClipboard(key) then
                         GB.API:Print(GB.L("COPIED_NAME"), key)
@@ -957,6 +1025,9 @@ function Dashboard:RefreshList()
             row:Hide()
         end
     end
+
+    local contentH = math.max(listH, y + 4)
+    self.listContent:SetHeight(contentH)
 end
 
 -- ---------------------------------------------------------------------------
@@ -979,13 +1050,46 @@ function Dashboard:UpdateDetail()
 
     self.detailName:SetText(person.key)
     self.detailStatus:SetText(W():StatusBadgeText(person.status))
-    local rioScore = person.rio and person.rio.score or 0
-    local raid = person.rio and person.rio.raid or ""
-    self.detailMeta:SetText(string.format("%s · " .. GB.L("MSG_COUNT") .. " · M+ %d · %s",
+    self.detailMeta:SetText(string.format("%s · " .. GB.L("MSG_COUNT"),
         W():FormatRelativeTime(person.lastSeen),
-        person.messageCount or 0,
-        rioScore,
-        raid ~= "" and raid or GB.L("NO_RAID_DATA")))
+        person.messageCount or 0))
+    local insightMod = GB.Modules.Candidates and GB.Modules.Candidates.PlayerInsight
+    if insightMod then
+        local line = insightMod:FormatCompact(insightMod:Build(person))
+        if line ~= "" then
+            self.detailMeta:SetText(self.detailMeta:GetText() .. "\n" .. line)
+        end
+    end
+    local ambassador = GB.Modules.Candidates.Ambassador
+    if ambassador and person.referredBy then
+        local badge = ambassador:FormatBadge(person)
+        if badge ~= "" then
+            self.detailMeta:SetText(self.detailMeta:GetText() .. " · " .. badge)
+        end
+    end
+    local tagsView = GB.UI.DetailTags
+    if tagsView and self.detailTagsBar then
+        local dw = (self.layout and self.layout.detailW or 300) - 28
+        local tagH = tagsView:Render(self.detailTagsBar, key, dw, function()
+            Dashboard:UpdateDetail()
+        end)
+        self.detailTagsBar:SetHeight(math.max(22, tagH))
+        self.detailTagsBar:Show()
+    end
+    local trialPanel = GB.UI.TrialPanel
+    local trialBarH = 0
+    if trialPanel and self.detailTrialBar then
+        trialBarH = trialPanel:Render(self.detailTrialBar, key, function()
+            Dashboard:UpdateDetail()
+        end)
+        if trialBarH > 0 then
+            self.detailTrialBar:SetHeight(trialBarH)
+            self.detailTrialBar:Show()
+        else
+            self.detailTrialBar:Hide()
+        end
+    end
+    self._trialBarHeight = trialBarH
     if person.test then
         self.detailTestBadge:SetText(GB.L("BADGE_TEST"))
         self.detailTestBadge:Show()
@@ -999,6 +1103,7 @@ function Dashboard:UpdateDetail()
     end
     self:UpdateDetailTimeline(person)
     self:UpdateDetailActions(key, person)
+    self:ApplyDetailLayout()
 end
 
 function Dashboard:UpdateDetailMessages(key)
@@ -1065,8 +1170,21 @@ function Dashboard:UpdateDetailActions(key, person)
         x = x + w + 4
     end
 
+    addBtn(72, GB.L("BTN_REPLY"), GB.L("TIP_REPLY"), function()
+        local actions = GB.Modules.Replies and GB.Modules.Replies.Actions
+        if actions and actions.OpenReply then
+            actions:OpenReply(key)
+        else
+            W():OpenWhisper(key)
+        end
+    end, "primary")
     addBtn(64, GB.L("BTN_WHISPER"), GB.L("TIP_WHISPER"), function()
         W():OpenWhisper(key)
+    end, "ghost")
+    addBtn(88, GB.L("BTN_GO_CANDIDATES"), GB.L("TIP_PIPELINE"), function()
+        store:SetStatus(key, "contacted")
+        Dashboard:SelectTab("pipeline")
+        Dashboard:SelectItem(key)
     end, "ghost")
     addBtn(40, "RIO", GB.L("TIP_RIO"), function()
         local store = GetStore()
@@ -1093,8 +1211,32 @@ function Dashboard:UpdateDetailActions(key, person)
     end
 end
 
-function Dashboard:ShowStatusMenu(key)
-    -- Right-click already cycles via detail; optional future menu
+function Dashboard:ShowStatusMenu(key, msgId)
+    local Menus = GB.UI.ContextMenus
+    local store = GetStore()
+    if not Menus or not store or not key then
+        return
+    end
+    Menus:ShowTriageMenu(self.frame, {
+        onMarkRead = msgId and function()
+            store:MarkMessageRead(msgId)
+            Dashboard:Refresh()
+        end or nil,
+        onArchive = msgId and function()
+            store:ArchiveMessage(msgId)
+            Dashboard:Refresh()
+        end or nil,
+        onPipeline = function()
+            store:SetStatus(key, "contacted")
+            Dashboard:SelectTab("pipeline")
+            Dashboard:SelectItem(key)
+        end,
+        onCopy = function()
+            if W():CopyToClipboard(key) then
+                GB.API:Print(GB.L("COPIED_NAME"), key)
+            end
+        end,
+    })
 end
 
 -- ---------------------------------------------------------------------------
@@ -1109,125 +1251,56 @@ function Dashboard:ClearFullView()
     end
 end
 
-function Dashboard:RenderBeacon()
+function Dashboard:RenderOverview()
+    local View = GB.UI.OverviewView
+    if not View then
+        return
+    end
     self:ClearFullView()
-    local parent = self.fullView
-    local config = GB.API:GetModuleConfig().beacon
-    local scheduler = GetScheduler()
-    local y = -4
+    View:Render(self.fullView, {
+        innerW = (self.layout and self.layout.innerW) or 660,
+        bodyH = (self.layout and self.layout.bodyH) or 360,
+        onNavigate = function(tabId)
+            Dashboard:SelectTab(tabId)
+        end,
+    })
+end
 
-    local statusFs = W():CreateGoldFontString(parent)
-    statusFs:SetPoint("TOPLEFT", 8, y)
-    local dryLabel = config.dryRun and GB.L("BEACON_DRY_ON") or GB.L("BEACON_DRY_OFF")
-    statusFs:SetText(string.format(GB.L("BEACON_STATUS"), config.enabled and GB.L("ON") or GB.L("OFF")) .. " · " .. dryLabel)
-    y = y - 22
-
-    if not config.dryRun and not config.livePostConfirmed then
-        local blocked = W():CreateMutedFontString(parent)
-        blocked:SetPoint("TOPLEFT", 8, y)
-        blocked:SetWidth(760)
-        blocked:SetTextColor(0.9, 0.35, 0.35)
-        blocked:SetText(GB.L("BEACON_LIVE_BLOCKED"))
-        y = y - 20
+function Dashboard:RenderRoster()
+    local View = GB.UI.RosterView
+    if not View then
+        return
     end
-
-    local cdSec = scheduler and scheduler:GetSecondsUntilNextPost() or 0
-    local cdFs = W():CreateMutedFontString(parent)
-    cdFs:SetPoint("TOPLEFT", 8, y)
-    if config.enabled and cdSec > 0 then
-        cdFs:SetText(string.format(GB.L("BEACON_NEXT_IN"), math.ceil(cdSec / 60), math.ceil((scheduler:GetCooldownSeconds() or 0) / 60)))
-    else
-        cdFs:SetText(string.format(GB.L("BEACON_COOLDOWN"), math.ceil((scheduler:GetCooldownSeconds() or 0) / 60)))
-    end
-    y = y - 22
-
-    local previewBox = CreateFrame("Frame", nil, parent)
-    previewBox:SetSize(760, 56)
-    previewBox:SetPoint("TOPLEFT", 8, y - 56)
-    W():ApplyInsetBackdrop(previewBox)
-    local previewFs = W():CreateMutedFontString(previewBox)
-    previewFs:SetPoint("TOPLEFT", 12, -10)
-    previewFs:SetWidth(730)
-    previewFs:SetJustifyH("LEFT")
-    local preview = scheduler and scheduler:Preview() or ""
-    previewFs:SetText(string.format("|cffd4af37%s|r", GB.L("BEACON_PREVIEW_LABEL")) .. "\n" .. preview)
-    y = y - 68
-
-    local dryCb = W():CreateCheckbox(parent, GB.L("CFG_DRY_RUN"), config.dryRun, function(checked)
-        config.dryRun = checked
-        if checked then
-            config.livePostConfirmed = false
-        end
-        Dashboard:Refresh()
-    end)
-    dryCb:SetPoint("TOPLEFT", 8, y)
-    y = y - 28
-
-    if not config.dryRun then
-        local liveCb = W():CreateCheckbox(parent, GB.L("TEST_LIVE_CONFIRM"), config.livePostConfirmed, function(checked)
-            config.livePostConfirmed = checked
-        end)
-        liveCb:SetPoint("TOPLEFT", 8, y)
-        y = y - 26
-    end
-
-    local toggleBtn
-    if config.enabled then
-        toggleBtn = W():CreateButton(parent, 120, 24, GB.L("BEACON_STOP"), function()
-            config.enabled = false
-            GB.API:DisableModule("Beacon")
+    self:ClearFullView()
+    View:Render(self.fullView, {
+        innerW = (self.layout and self.layout.innerW) or 660,
+        bodyH = (self.layout and self.layout.bodyH) or 360,
+        onRefresh = function()
             Dashboard:Refresh()
-        end)
-    else
-        toggleBtn = W():CreateButton(parent, 120, 24, GB.L("BEACON_START"), function()
-            config.enabled = true
-            GB.API:EnableModule("Beacon")
-            Dashboard:Refresh()
-        end)
-    end
-    toggleBtn:SetPoint("TOPLEFT", 8, y)
+        end,
+    })
+end
 
-    local postBtn = W():CreateButton(parent, 100, 28, GB.L("BEACON_POST_NOW"), function()
-        if not Dashboard:CanPostLive() then
-            GB.API:Print(GB.L("TEST_LIVE_BLOCKED"))
+function Dashboard:RenderCampaigns()
+    local View = GB.UI.CampaignsView
+    if not View then
+        return
+    end
+    self:ClearFullView()
+    View:Render(self.fullView, {
+        innerW = (self.layout and self.layout.innerW) or 660,
+        bodyH = (self.layout and self.layout.bodyH) or 360,
+        onRefresh = function()
+            Dashboard:Refresh()
+        end,
+        canPostLive = function()
+            return Dashboard:CanPostLive()
+        end,
+        onOpenSettings = function()
             Dashboard:SelectTab("settings")
             GetUI().diagnosticsOpen = true
-            return
-        end
-        if not config.dryRun then
-            StaticPopup_Show("GUILDBEACON_CONFIRM_LIVE")
-            return
-        end
-        if scheduler then
-            scheduler:PostNow()
-            Dashboard:Refresh()
-        end
-    end, "primary")
-    postBtn:SetPoint("LEFT", toggleBtn, "RIGHT", 8, 0)
-    W():SetTooltip(postBtn, GB.L("BEACON_POST_NOW"), GB.L("TIP_POST_NOW"))
-    y = y - 34
-
-    local histHeader = W():CreateGoldFontString(parent)
-    histHeader:SetPoint("TOPLEFT", 8, y)
-    histHeader:SetText(GB.L("BEACON_HISTORY"))
-    y = y - 18
-
-    local history = scheduler and scheduler:GetPostHistory() or {}
-    for i = 1, math.min(5, #history) do
-        local entry = history[i]
-        local line = W():CreateMutedFontString(parent)
-        line:SetPoint("TOPLEFT", 12, y)
-        line:SetWidth(740)
-        line:SetJustifyH("LEFT")
-        local tag = entry.dryRun and GB.L("HISTORY_DRY") or GB.L("HISTORY_LIVE")
-        line:SetText(string.format("%s [%s] %s — %s", W():FormatRelativeTime(entry.at), tag, entry.channel or "?", W():Truncate(entry.body, 70)))
-        y = y - 14
-    end
-    if #history == 0 then
-        local empty = W():CreateMutedFontString(parent)
-        empty:SetPoint("TOPLEFT", 12, y)
-        empty:SetText(GB.L("BEACON_HISTORY_EMPTY"))
-    end
+        end,
+    })
 end
 
 function Dashboard:RenderSettings()
@@ -1263,15 +1336,63 @@ function Dashboard:RenderSettings()
     place(intervalBox, cy)
     intervalBox:SetAutoFocus(false)
     intervalBox:SetNumeric(true)
-    intervalBox:SetText(tostring(config.beacon.intervalMinutes or 15))
+    local campaigns = GetCampaignConfig()
+    local guildCampaign = campaigns and campaigns.list and campaigns.list[1]
+    intervalBox:SetText(tostring(guildCampaign and guildCampaign.intervalMinutes or 60))
     intervalBox:SetScript("OnEnterPressed", function(self)
-        config.beacon.intervalMinutes = math.max(1, tonumber(self:GetText()) or 15)
-        if GetScheduler() and config.beacon.enabled then
-            GetScheduler():Start()
+        if guildCampaign then
+            guildCampaign.intervalMinutes = math.max(1, tonumber(self:GetText()) or 60)
+        end
+        if GetScheduler() and campaigns and campaigns.enabled then
+            GetScheduler():RestartCampaign(guildCampaign and guildCampaign.id or "guild")
         end
         self:ClearFocus()
     end)
     addY(32)
+
+    if campaigns then
+        campaigns.guildDisplayName = campaigns.guildDisplayName or ""
+        local TemplatesMod = GB.Modules.Campaigns and GB.Modules.Campaigns.Templates
+
+        local guildLabel = W():CreateMutedFontString(content)
+        place(guildLabel, cy)
+        guildLabel:SetWidth(innerW - 32)
+        guildLabel:SetJustifyH("LEFT")
+        guildLabel:SetText(GB.L("CFG_GUILD_DISPLAY_NAME"))
+        addY(18)
+
+        local guildBox = W():CreateEditBox(content, innerW - 32, 22)
+        place(guildBox, cy)
+        guildBox:SetText(campaigns.guildDisplayName or "")
+        guildBox:SetScript("OnTextChanged", function(self)
+            local cleaned = TemplatesMod and TemplatesMod.SanitizeGuildTag and TemplatesMod:SanitizeGuildTag(self:GetText())
+                or (self:GetText() or "")
+            if cleaned ~= (self:GetText() or "") then
+                self:SetText(cleaned)
+                return
+            end
+            campaigns.guildDisplayName = cleaned
+        end)
+        guildBox:SetScript("OnEnterPressed", function(self)
+            campaigns.guildDisplayName = TemplatesMod and TemplatesMod.SanitizeGuildTag
+                and TemplatesMod:SanitizeGuildTag(self:GetText()) or (self:GetText() or "")
+            self:SetText(campaigns.guildDisplayName)
+            self:ClearFocus()
+        end)
+        guildBox:SetScript("OnEditFocusLost", function(self)
+            campaigns.guildDisplayName = TemplatesMod and TemplatesMod.SanitizeGuildTag
+                and TemplatesMod:SanitizeGuildTag(self:GetText()) or (self:GetText() or "")
+            self:SetText(campaigns.guildDisplayName)
+        end)
+        addY(28)
+
+        local guildHint = W():CreateMutedFontString(content)
+        place(guildHint, cy)
+        guildHint:SetWidth(innerW - 32)
+        guildHint:SetJustifyH("LEFT")
+        guildHint:SetText(GB.L("CFG_GUILD_DISPLAY_HINT"))
+        addY(32)
+    end
 
     local function addCheckbox(label, checked, onToggle)
         local cb = W():CreateCheckbox(content, label, checked, onToggle)
@@ -1286,14 +1407,25 @@ function Dashboard:RenderSettings()
     addCheckbox(GB.L("CFG_CHANNEL_SAY"), Dashboard:HasChannel("say"), function(c)
         Dashboard:SetChannel("say", c)
     end)
-    addCheckbox(GB.L("CFG_OFFICER_ONLY"), config.beacon.onlyWhenOfficer, function(c)
-        config.beacon.onlyWhenOfficer = c
+    local ChannelsMod = GB.Modules.Campaigns and GB.Modules.Campaigns.Channels
+    local guildCampaign = campaigns and campaigns.list and campaigns.list[1]
+    if ChannelsMod and guildCampaign then
+        for _, opt in ipairs(ChannelsMod:GetJoinedOptions()) do
+            addCheckbox(opt.label, ChannelsMod:HasToken(guildCampaign, opt.token), function(c)
+                ChannelsMod:ToggleToken(guildCampaign, opt.token, c)
+            end)
+        end
+    end
+    addCheckbox(GB.L("CFG_OFFICER_ONLY"), campaigns.onlyWhenOfficer, function(c)
+        campaigns.onlyWhenOfficer = c
     end)
-    addCheckbox(GB.L("CFG_PAUSE_INSTANCE"), config.beacon.pauseInInstance, function(c)
-        config.beacon.pauseInInstance = c
+    addCheckbox(GB.L("CFG_PAUSE_INSTANCE"), campaigns.pauseInInstance, function(c)
+        campaigns.pauseInInstance = c
     end)
-    addCheckbox(GB.L("CFG_ROTATE_TEMPLATES"), config.beacon.rotateTemplates, function(c)
-        config.beacon.rotateTemplates = c
+    addCheckbox(GB.L("CFG_ROTATE_TEMPLATES"), guildCampaign and guildCampaign.rotateTemplates, function(c)
+        if guildCampaign then
+            guildCampaign.rotateTemplates = c
+        end
     end)
     addCheckbox(GB.L("CFG_CAPTURE_WHISPERS"), config.inbox.captureWhispers, function(c)
         config.inbox.captureWhispers = c
@@ -1304,6 +1436,47 @@ function Dashboard:RenderSettings()
     addCheckbox(GB.L("CFG_RIO_ENRICH"), config.candidates.enrichRaiderIO, function(c)
         config.candidates.enrichRaiderIO = c
     end)
+    addY(8)
+
+    local repliesTitle = W():CreateGoldFontString(content)
+    place(repliesTitle, cy)
+    repliesTitle:SetText(GB.L("REPLIES_SETTINGS_TITLE"))
+    addY(22)
+
+    local repliesHost = CreateFrame("Frame", nil, content)
+    repliesHost:SetSize(innerW - 32, 120)
+    place(repliesHost, cy)
+    local repliesView = GB.UI.RepliesSettingsView
+    if repliesView then
+        local rh = repliesView:Render(repliesHost, {
+            innerW = innerW - 40,
+            onRefresh = function()
+                Dashboard:Refresh()
+            end,
+        })
+        repliesHost:SetHeight(math.max(100, rh))
+    end
+    addY(repliesHost:GetHeight() + 8)
+
+    local syncTitle = W():CreateGoldFontString(content)
+    place(syncTitle, cy)
+    syncTitle:SetText(GB.L("SYNC_PANEL_TITLE"))
+    addY(22)
+
+    local syncHost = CreateFrame("Frame", nil, content)
+    syncHost:SetSize(innerW - 32, 180)
+    place(syncHost, cy)
+    local syncView = GB.UI.SyncSettingsView
+    if syncView then
+        local sh = syncView:Render(syncHost, {
+            innerW = innerW - 40,
+            onRefresh = function()
+                Dashboard:Refresh()
+            end,
+        })
+        syncHost:SetHeight(math.max(160, sh))
+    end
+    addY(syncHost:GetHeight() + 8)
 
     local diagToggle = W():CreateButton(content, 200, 24, GetUI().diagnosticsOpen and GB.L("DIAG_COLLAPSE") or GB.L("DIAG_EXPAND"), function()
         GetUI().diagnosticsOpen = not GetUI().diagnosticsOpen
@@ -1427,7 +1600,13 @@ function Dashboard:UpdateDiagnosticsLog()
 end
 
 function Dashboard:HasChannel(channel)
-    local channels = GB.API:GetModuleConfig().beacon.channels or {}
+    local campaigns = GetCampaignConfig()
+    local guildCampaign = campaigns and campaigns.list and campaigns.list[1]
+    local ChannelsMod = GB.Modules.Campaigns and GB.Modules.Campaigns.Channels
+    if ChannelsMod and guildCampaign then
+        return ChannelsMod:HasToken(guildCampaign, channel)
+    end
+    local channels = (guildCampaign and guildCampaign.channels) or {}
     for _, ch in ipairs(channels) do
         if ch == channel then
             return true
@@ -1437,8 +1616,17 @@ function Dashboard:HasChannel(channel)
 end
 
 function Dashboard:SetChannel(channel, enabled)
-    local config = GB.API:GetModuleConfig().beacon
-    local channels = config.channels or {}
+    local campaigns = GetCampaignConfig()
+    local guildCampaign = campaigns and campaigns.list and campaigns.list[1]
+    if not guildCampaign then
+        return
+    end
+    local ChannelsMod = GB.Modules.Campaigns and GB.Modules.Campaigns.Channels
+    if ChannelsMod then
+        ChannelsMod:ToggleToken(guildCampaign, channel, enabled)
+        return
+    end
+    local channels = guildCampaign.channels or {}
     local found, idx
     for i, ch in ipairs(channels) do
         if ch == channel then
@@ -1451,7 +1639,7 @@ function Dashboard:SetChannel(channel, enabled)
     elseif not enabled and found then
         table.remove(channels, idx)
     end
-    config.channels = channels
+    guildCampaign.channels = channels
 end
 
 -- ---------------------------------------------------------------------------
@@ -1460,6 +1648,24 @@ end
 
 function Dashboard:EnsurePipelineToolbar()
     if self.pipelineToolbar then
+        local tb = GB.UI.PipelineToolbar
+        if tb and tb.Ensure then
+            tb:Ensure(self.pipelineToolbar, {
+                innerW = (self.layout and self.layout.innerW) or 660,
+                onSearch = function()
+                    Dashboard:RefreshList()
+                    tb:UpdateStates(self.pipelineToolbar, {
+                        innerW = (self.layout and self.layout.innerW) or 660,
+                    })
+                end,
+                onRefresh = function()
+                    Dashboard:RefreshList()
+                    tb:UpdateStates(self.pipelineToolbar, {
+                        innerW = (self.layout and self.layout.innerW) or 660,
+                    })
+                end,
+            })
+        end
         return
     end
     local innerW = (self.layout and self.layout.innerW) or 660
@@ -1468,47 +1674,7 @@ function Dashboard:EnsurePipelineToolbar()
     bar:SetPoint("TOPLEFT", 0, 0)
     W():ApplyInsetBackdrop(bar)
     self.pipelineToolbar = bar
-
-    self.searchBox = W():CreateSearchBox(bar, math.min(180, innerW * 0.28), GB.L("SEARCH_PLACEHOLDER"), function(text)
-        GetUI().searchQuery = text
-        Dashboard:RefreshList()
-    end)
-    self.searchBox:SetPoint("TOPLEFT", 8, -6)
-
-    local sorts = { "recent", "rio", "status" }
-    local sx = 0
-    for _, sortId in ipairs(sorts) do
-        local btn = W():CreateButton(bar, 64, 24, GB.L("SORT_" .. string.upper(sortId)), function()
-            GetUI().sortBy = sortId
-            Dashboard:RefreshList()
-        end)
-        btn:SetPoint("LEFT", self.searchBox, "RIGHT", 8 + sx, 0)
-        sx = sx + 76
-    end
-
-    local filterRow = CreateFrame("Frame", nil, bar)
-    filterRow:SetPoint("TOPLEFT", 8, -30)
-    filterRow:SetSize(innerW - 16, 22)
-    local filterLabel = W():CreateMutedFontString(filterRow)
-    filterLabel:SetPoint("LEFT", 0, 0)
-    filterLabel:SetText(GB.L("FILTER_STATUS"))
-
-    local statuses = GB.API:GetModuleConfig().candidates.statuses or {}
-    local fx = 90
-    for _, status in ipairs(statuses) do
-        local btn = W():CreateButton(filterRow, 64, 20, W():StatusLabel(status):sub(1, 5), function()
-            local ui = GetUI()
-            ui.statusFilter = (ui.statusFilter == status) and "" or status
-            Dashboard:RefreshList()
-        end)
-        btn:SetPoint("LEFT", fx, 0)
-        if GetUI().statusFilter == status then
-            btn:SetAlpha(1)
-        else
-            btn:SetAlpha(0.7)
-        end
-        fx = fx + 68
-    end
+    self:EnsurePipelineToolbar()
 end
 
 -- ---------------------------------------------------------------------------
@@ -1546,8 +1712,12 @@ function Dashboard:RefreshViews()
         end
         self:RefreshList()
         self:UpdateDetail()
-    elseif tab == "beacon" then
-        self:RenderBeacon()
+    elseif tab == "campaigns" then
+        self:RenderCampaigns()
+    elseif tab == "roster" then
+        self:RenderRoster()
+    elseif tab == "overview" then
+        self:RenderOverview()
     elseif tab == "settings" then
         self:RenderSettings()
     else
@@ -1570,6 +1740,10 @@ end
 -- ---------------------------------------------------------------------------
 -- Public API
 -- ---------------------------------------------------------------------------
+
+function Dashboard:ClearFrameRefs()
+    ClearDashboardRefs(self)
+end
 
 function Dashboard:ResetUI()
     self:DestroyFrame()
@@ -1645,7 +1819,11 @@ function Dashboard:DebugUI()
         lines[#lines + 1] = string.format("frame %dx%d scale=%s", self.frame:GetWidth(), self.frame:GetHeight(), tostring(self.frame:GetScale()))
     end
     if self.headerBand then
-        lines[#lines + 1] = string.format("header %dx%d points=%s", self.headerBand:GetWidth(), self.headerBand:GetHeight(), tostring(self.headerBand:GetNumPoints and self.headerBand:GetNumPoints() or "?"))
+        local headerPoints = "?"
+        if self.headerBand.GetNumPoints then
+            headerPoints = tostring(self.headerBand:GetNumPoints())
+        end
+        lines[#lines + 1] = string.format("header %dx%d points=%s", self.headerBand:GetWidth(), self.headerBand:GetHeight(), headerPoints)
     end
     if self.body then
         lines[#lines + 1] = string.format("body %dx%d split=%s full=%s", self.body:GetWidth(), self.body:GetHeight(), tostring(self.splitView and self.splitView:IsShown()), tostring(self.fullView and self.fullView:IsShown()))
@@ -1722,6 +1900,9 @@ function Dashboard:Open(tab)
 end
 
 function Dashboard:Initialize()
+    if W() and W().HideAllDashboardFrames then
+        W():HideAllDashboardFrames()
+    end
     if W() and W().PurgeLegacyDashboardFrames then
         W():PurgeLegacyDashboardFrames()
     end
@@ -1732,8 +1913,14 @@ function Dashboard:Initialize()
         button2 = GB.L("POPUP_CANCEL"),
         OnAccept = function()
             local scheduler = GetScheduler()
+            local campaignId = GetSelectedCampaignId()
             if scheduler then
-                scheduler:PostNow()
+                local ok, reason = scheduler:PostNow(campaignId, { allowLive = true })
+                if ok then
+                    GB.API:Print(GB.L("BEACON_POSTED"))
+                elseif reason and scheduler.ExplainFailure then
+                    GB.API:Print(scheduler:ExplainFailure(reason))
+                end
             end
             if Dashboard.frame and Dashboard.frame:IsShown() then
                 Dashboard:Refresh()
